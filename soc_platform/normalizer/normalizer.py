@@ -17,6 +17,8 @@ from datetime import UTC, datetime
 from soc_platform.db.models import SeverityLevel
 from soc_platform.normalizer.idps_adapter import (
     extract_dns_fields,
+    extract_host_fields,
+    extract_http_fields,
     normalize_event_type,
 )
 from soc_platform.normalizer.schema import NormalizedEvent
@@ -95,7 +97,11 @@ def from_idps_alert(raw: dict, agent_id: str | None = None) -> NormalizedEvent |
             raw_message=raw.get("message"),
             mitre_technique=raw.get("mitre_technique"),
             ml_score=_float_or_none(raw.get("ml_score")),
+            user_name=raw.get("user_name") or raw.get("username"),
+            host=raw.get("host") or raw.get("hostname"),
             **extract_dns_fields(raw),
+            **extract_http_fields(raw),
+            **extract_host_fields(raw),
         )
     except (TypeError, ValueError):
         return None

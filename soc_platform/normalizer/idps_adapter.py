@@ -31,6 +31,30 @@ EVENT_TYPE_MAP: dict[str, str] = {
     "beaconing": "c2_beaconing",
     "anomalie comportementale": "ml_anomaly",
     "anomalie comportementale (ia)": "ml_anomaly",
+    # Option B (TP1/TP2) : detections HTTP cote NIDS et detections hote HIDS.
+    "outil d'attaque http": "http_attack_tool",
+    "outil d attaque http": "http_attack_tool",
+    "http attack tool": "http_attack_tool",
+    "nikto": "http_attack_tool",
+    "sqlmap": "http_attack_tool",
+    "injection sql": "sql_injection",
+    "sql injection": "sql_injection",
+    "requete sql suspecte": "sql_injection",
+    "webshell": "webshell_php",
+    "shell php": "webshell_php",
+    "creation de compte": "user_account_created",
+    "création de compte": "user_account_created",
+    "user_account_created": "user_account_created",
+    "useradd": "user_account_created",
+    "sudoers": "sudoers_tampering",
+    "modification de sudoers": "sudoers_tampering",
+    "integrite fichier": "file_integrity",
+    "intégrité fichier": "file_integrity",
+    "file integrity": "file_integrity",
+    "fim": "file_integrity",
+    "erreur apache": "apache_error",
+    "apache error": "apache_error",
+    "apache": "apache_error",
 }
 
 
@@ -74,3 +98,23 @@ def extract_dns_fields(item: dict) -> dict[str, str | int | list[str] | None]:
         if key in item and item[key] is not None:
             fields[key] = item[key]
     return fields
+
+
+def extract_http_fields(item: dict) -> dict[str, str]:
+    """Extrait les champs HTTP d'une alerte (detections Nikto/sqlmap/SQLi)."""
+    http_keys = ("http_method", "http_uri", "http_user_agent")
+    return {
+        key: str(item[key])
+        for key in http_keys
+        if key in item and item[key] is not None
+    }
+
+
+def extract_host_fields(item: dict) -> dict[str, str]:
+    """Extrait les champs hote d'un evenement HIDS (FIM, auth.log, processus)."""
+    host_keys = ("file_path", "auth_result", "process_name")
+    return {
+        key: str(item[key])
+        for key in host_keys
+        if key in item and item[key] is not None
+    }

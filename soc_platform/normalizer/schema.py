@@ -44,6 +44,16 @@ class NormalizedEvent(BaseModel):
     dns_response_ips: list[str] | None = None  # adresses IP resolues
     dns_ttl: int | None = None            # TTL de la reponse DNS
 
+    # --- Champs HTTP (Option B, detections NIDS type Suricata) ---
+    http_method: str | None = None         # GET, POST, ...
+    http_uri: str | None = None            # URI demandee (peut contenir la payload)
+    http_user_agent: str | None = None     # User-Agent (Nikto, sqlmap, ...)
+
+    # --- Champs hote (Option B, equivalent HIDS type Wazuh) ---
+    file_path: str | None = None           # fichier surveille par le FIM
+    auth_result: str | None = None         # success | failure
+    process_name: str | None = None        # processus a l'origine (sshd, useradd, ...)
+
     # Score d'anomalie ML de l'IDPS (0-1) : source de correlation legitime (BF03).
     ml_score: float | None = Field(default=None, ge=0.0, le=1.0)
 

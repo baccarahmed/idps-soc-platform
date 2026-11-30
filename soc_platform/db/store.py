@@ -255,6 +255,9 @@ class AsyncEventStore:
                 str(row.get("src_port") or ""),
                 str(row.get("dst_port") or ""),
                 str(row.get("protocol") or ""),
+                str(row.get("attack_type") or ""),
+                str(row.get("file_path") or ""),
+                str(row.get("http_uri") or ""),
             ]
             fingerprint = sha256("|".join(parts).encode("utf-8")).hexdigest()
 
@@ -272,11 +275,15 @@ class AsyncEventStore:
             INSERT INTO events (
                 agent_id, fingerprint, timestamp, source_ip, dest_ip,
                 source_port, dest_port, protocol, event_type, severity,
-                rule_id, raw_message, ml_score, received_at
+                rule_id, raw_message, ml_score, received_at,
+                http_method, http_uri, http_user_agent,
+                file_path, auth_result, process_name
             ) VALUES (
                 :agent_id, :fingerprint, :timestamp, :source_ip, :dest_ip,
                 :source_port, :dest_port, :protocol, :event_type, :severity,
-                :rule_id, :raw_message, :ml_score, :received_at
+                :rule_id, :raw_message, :ml_score, :received_at,
+                :http_method, :http_uri, :http_user_agent,
+                :file_path, :auth_result, :process_name
             )
         """)
         params = {
@@ -294,6 +301,12 @@ class AsyncEventStore:
             "raw_message": row.get("message"),
             "ml_score": row.get("ml_score"),
             "received_at": row.get("received_at"),
+            "http_method": row.get("http_method"),
+            "http_uri": row.get("http_uri"),
+            "http_user_agent": row.get("http_user_agent"),
+            "file_path": row.get("file_path"),
+            "auth_result": row.get("auth_result"),
+            "process_name": row.get("process_name"),
         }
         async with self._engine.begin() as conn:
             result = await conn.execute(stmt, params)
@@ -1642,6 +1655,12 @@ class AsyncEventStore:
             "rule_id": event.rule_id,
             "raw_message": event.raw_message,
             "ml_score": event.ml_score,
+            "http_method": event.http_method,
+            "http_uri": event.http_uri,
+            "http_user_agent": event.http_user_agent,
+            "file_path": event.file_path,
+            "auth_result": event.auth_result,
+            "process_name": event.process_name,
         }
 
     @staticmethod

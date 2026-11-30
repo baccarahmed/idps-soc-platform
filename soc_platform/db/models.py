@@ -153,6 +153,14 @@ class Event(Base):
     event_type: Mapped[str | None] = mapped_column(Text)
     ml_score: Mapped[float | None] = mapped_column(Float)
 
+    # --- Option B : champs HTTP (NIDS) et hote (HIDS), tous nullables ---
+    http_method: Mapped[str | None] = mapped_column(Text)
+    http_uri: Mapped[str | None] = mapped_column(Text)
+    http_user_agent: Mapped[str | None] = mapped_column(Text)
+    file_path: Mapped[str | None] = mapped_column(Text)
+    auth_result: Mapped[str | None] = mapped_column(Text)
+    process_name: Mapped[str | None] = mapped_column(Text)
+
 
 # --------------------------------------------------------------------------- alerts
 class Alert(Base):
