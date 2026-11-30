@@ -18,6 +18,7 @@ EVENT_TYPE_MAP: dict[str, str] = {
     "scan de ports": "port_scan",
     "arp spoofing": "arp_spoofing",
     "ssh_auth_failure": "ssh_auth_failure",
+    "ssh_auth_success": "ssh_auth_success",
     "ssh_bruteforce": "ssh_bruteforce",
     "brute_force": "ssh_auth_failure",
     "brute force": "ssh_auth_failure",

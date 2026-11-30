@@ -6,8 +6,6 @@ empreinte SHA-256, detection heuristique de webshell PHP et collecte Apache.
 
 from __future__ import annotations
 
-import os
-
 from scripts.hids_agent import (
     diff_snapshots,
     fim_events,
