@@ -1,9 +1,11 @@
 import json
 import logging
 import os
+import re
 import time
 from collections import defaultdict, deque
 from typing import Any
+from urllib.parse import unquote
 
 from scapy.all import Packet
 
@@ -28,6 +30,32 @@ BEACON_MIN_CONNECTIONS = 5         # Nombre minimum de connexions pour evaluer l
 BEACON_CV_TOLERANCE = 0.35         # Coefficient de variation max pour considerar un intervalle regulier
 BEACON_MIN_INTERVAL = 5.0          # Intervalle minimum entre deux balises (secondes)
 BEACON_MAX_INTERVAL = 3600.0       # Intervalle maximum entre deux balises (secondes)
+
+# Constantes pour la détection HTTP (Option B, equivalent NIDS TP1).
+# Outils de scan dont le User-Agent est un indicateur fiable (T1595.002).
+HTTP_ATTACK_TOOLS: dict[str, str] = {
+    "nikto": "Nikto",
+    "sqlmap": "sqlmap",
+    "nmap scripting engine": "Nmap NSE",
+    "masscan": "masscan",
+    "gobuster": "Gobuster",
+    "dirbuster": "DirBuster",
+    "wpscan": "WPScan",
+    "zgrab": "zgrab",
+    "acunetix": "Acunetix",
+    "nessus": "Nessus",
+}
+# Motifs d'injection SQL dans l'URI (T1190). Volontairement cibles pour
+# limitter les faux positifs sur une recherche contenant le mot "select".
+SQL_INJECTION_PATTERNS = (
+    re.compile(r"(?is)\bunion\b[^;]{0,120}\bselect\b"),
+    re.compile(r"(?i)\b(?:or|and)\b\s+'?\d+'?\s*=\s*'?\d+"),
+    re.compile(r"(?i)\b(?:sleep|benchmark|pg_sleep)\s*\("),
+    re.compile(r"(?i)\binformation_schema\b"),
+    re.compile(r"(?i);\s*(?:drop|truncate|delete|update|insert)\s+"),
+    re.compile(r"(?i)\bwaitfor\s+delay\b"),
+    re.compile(r"(?i)\bextractvalue\s*\("),
+)
 
 # Constantes pour la détection par comportement (ML)
 ML_WINDOW_SIZE = 5 # Taille de la fenêtre temporelle en secondes pour les features ML
@@ -354,6 +382,50 @@ class DetectionEngine:
                         f"forcer le système à répondre par des messages d'erreur ICMP, ralentissant tout le réseau.")
                 return True, desc, "High"
 
+        return False, "Normal", "Info"
+
+    def _check_http_attack_tool(self, data: dict[str, Any]) -> tuple[bool, str, str]:
+        """Detecte les outils de scan web via leur User-Agent (TP1 S2).
+
+        Equivalent pedagogique des signatures Suricata ``local.rules`` : un
+        User-Agent Nikto/sqlmap est un signal fort de reconnaissance ou
+        d'exploitation automatisee.
+        """
+        user_agent = str(data.get("http_user_agent") or "")
+        if not user_agent:
+            return False, "Normal", "Info"
+        lowered = user_agent.lower()
+        for marker, display_name in HTTP_ATTACK_TOOLS.items():
+            if marker in lowered:
+                data["_mitre_technique"] = "T1595.002"
+                desc = (
+                    f"Outil d'attaque HTTP ({display_name}) detecte.\n"
+                    f"Explication: User-Agent '{user_agent}' associe a un outil "
+                    f"de scan/exploitation automatise (reconnaissance active)."
+                )
+                return True, desc, "High"
+        return False, "Normal", "Info"
+
+    def _check_sql_injection(self, data: dict[str, Any]) -> tuple[bool, str, str]:
+        """Detecte une tentative d'injection SQL dans l'URI (TP1 S3).
+
+        La charge utile est decodee (percent-encoding) avant analyse. Le motif
+        reste volontairement cible pour eviter de signaler une simple recherche
+        contenant le mot ``select``.
+        """
+        raw_uri = data.get("http_uri")
+        if not raw_uri:
+            return False, "Normal", "Info"
+        uri = unquote(str(raw_uri))
+        for pattern in SQL_INJECTION_PATTERNS:
+            if pattern.search(uri):
+                data["_mitre_technique"] = "T1190"
+                desc = (
+                    "Injection SQL detectee dans la requete HTTP.\n"
+                    f"Explication: l'URI '{uri[:200]}' contient un motif "
+                    "d'injection SQL (UNION SELECT, OR 1=1, SLEEP, ...)."
+                )
+                return True, desc, "Critical"
         return False, "Normal", "Info"
 
     def _check_arp_spoofing(self, data: dict[str, Any]) -> tuple[bool, str, str]:
@@ -942,6 +1014,8 @@ class DetectionEngine:
 
         # --- Règles de détection (ordre de priorité : spécifique → générique) ---
         detection_checks = [
+            self._check_sql_injection,
+            self._check_http_attack_tool,
             self._check_syn_flood,
             self._check_port_scan,
             self._check_udp_flood,

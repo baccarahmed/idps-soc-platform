@@ -102,6 +102,10 @@ class IDPSLiveAgent:
             "message": log_message,
             "ml_score": data.get("_ml_score"),
             "decision": decision,
+            "mitre_technique": data.get("_mitre_technique"),
+            "http_method": data.get("http_method"),
+            "http_uri": data.get("http_uri"),
+            "http_user_agent": data.get("http_user_agent"),
         }
         try:
             self.reporter.report_one(detection)

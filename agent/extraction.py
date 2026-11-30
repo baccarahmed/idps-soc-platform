@@ -26,10 +26,49 @@ from __future__ import annotations
 
 from typing import Any
 
-from scapy.all import ARP, DNS, IP, TCP, UDP, IPv6, Packet
+from scapy.all import ARP, DNS, IP, TCP, UDP, IPv6, Packet, Raw
 
 # Protocoles de transport identifies comme ICMP (v4) ou ICMPv6 (6/58)
 _ICMP_PROTOS = (1, 58)
+
+# Methodes HTTP acceptees pour l'analyse en clair (TP1 : Nikto/sqlmap/SQLi).
+# HTTPS n'est pas dechiffre : une charge TLS ne commence par aucune de ces
+# methodes et reste donc ignoree (limite documentee dans la note de derogation).
+_HTTP_METHODS = frozenset(
+    {b"GET", b"POST", b"HEAD", b"PUT", b"DELETE", b"OPTIONS", b"PATCH", b"TRACE", b"CONNECT"}
+)
+
+
+def _parse_http_request(payload: bytes) -> dict[str, str] | None:
+    """Extrait methode, URI et User-Agent d'une requete HTTP en clair.
+
+    Retourne ``None`` si la charge utile n'est pas une requete HTTP (ex: TLS,
+    binaire applicatif), afin de ne jamais inventer de champs.
+    """
+    if not payload:
+        return None
+    first_line, _, headers_blob = payload.partition(b"\r\n")
+    parts = first_line.split(b" ")
+    if len(parts) < 3:
+        return None
+    method = parts[0].upper()
+    if method not in _HTTP_METHODS:
+        return None
+
+    fields: dict[str, str] = {
+        "http_method": method.decode("ascii", errors="replace"),
+        "http_uri": parts[1][:2048].decode("latin-1", errors="replace"),
+    }
+    for line in headers_blob.split(b"\r\n"):
+        if not line:
+            break
+        name, separator, value = line.partition(b":")
+        if separator and name.strip().lower() == b"user-agent":
+            fields["http_user_agent"] = value.strip()[:512].decode(
+                "latin-1", errors="replace"
+            )
+            break
+    return fields
 
 # F-16 : Scapy expose parfois le qtype sous forme numerique ("16") et parfois
 # deja sous forme symbolique ("TXT"). On normalise vers des noms stables.
@@ -89,6 +128,11 @@ def extract_packet_data(packet: Packet, ts: float) -> dict[str, Any]:
             data["dst_port"] = packet[TCP].dport
             data["tcp_flags"] = str(packet[TCP].flags)
             data["tcp_seq"] = packet[TCP].seq
+            # HTTP en clair : la requete est dans la charge utile TCP.
+            if Raw in packet:
+                http_fields = _parse_http_request(bytes(packet[Raw].load))
+                if http_fields:
+                    data.update(http_fields)
 
         elif UDP in packet:
             data["protocol"] = "UDP"

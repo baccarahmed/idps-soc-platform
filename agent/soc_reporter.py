@@ -78,8 +78,16 @@ def alert_payload(detection: dict, agent_id: str) -> dict:
         "protocol": detection.get("protocol"),
         "rule_id": detection.get("rule_id"),
         "message": detection.get("message") or detection.get("raw_message"),
-        "mitre_technique": detection.get("mitre_technique"),
+        "mitre_technique": detection.get("mitre_technique")
+        or detection.get("_mitre_technique"),
         "ml_score": detection.get("ml_score"),
+        # Option B : champs HTTP (NIDS) et hote (HIDS) transmis au SOC.
+        "http_method": detection.get("http_method"),
+        "http_uri": detection.get("http_uri"),
+        "http_user_agent": detection.get("http_user_agent"),
+        "file_path": detection.get("file_path"),
+        "auth_result": detection.get("auth_result"),
+        "process_name": detection.get("process_name"),
     }
 
 

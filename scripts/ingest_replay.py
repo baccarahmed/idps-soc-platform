@@ -345,6 +345,10 @@ def main() -> None:
                 "rule_id": str(attack_type).split(" ")[0].lower().replace(" ", "_") if attack_type else None,
                 "message": str(attack_type),
                 "ml_score": None,
+                "mitre_technique": data.get("_mitre_technique"),
+                "http_method": data.get("http_method"),
+                "http_uri": data.get("http_uri"),
+                "http_user_agent": data.get("http_user_agent"),
             }
             stats_ref[0].add_detection(
                 data["src_ip"], str(attack_type), severity, decision,
