@@ -1,0 +1,20 @@
+# Playbook SOAR : investigation d'une modification de fichier surveille (TP2).
+# Action non destructive (aucune IP a bloquer) : l'incident est marque et
+# l'analyste est notifie pour verifier la legitimite du changement.
+id: monitor_file_integrity
+name: "Investigation integrite fichier"
+description: "Marque l'incident, notifie l'analyste et documente le fichier modifie."
+enabled: true
+trigger: auto
+requires_approval: false
+steps:
+  - action: set_status
+    params:
+      status: TRIAGED
+  - action: set_status
+    params:
+      status: INVESTIGATING
+  - action: notify
+    params:
+      channel: dashboard
+      level: warning

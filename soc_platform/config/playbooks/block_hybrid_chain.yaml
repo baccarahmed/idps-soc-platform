@@ -1,0 +1,25 @@
+# Playbook SOAR : chaine hybride NIDS -> HIDS (TP2 correlation).
+id: block_hybrid_chain
+name: "Reponse chaine hybride"
+description: "Bloque la source, marque l'incident contenu et notifie en critique."
+enabled: true
+trigger: auto
+requires_approval: false
+steps:
+  - action: block_ip
+    params:
+      ttl_seconds: 10800
+      reason: hybrid_nids_hids
+  - action: set_status
+    params:
+      status: TRIAGED
+  - action: set_status
+    params:
+      status: INVESTIGATING
+  - action: set_status
+    params:
+      status: CONTAINED
+  - action: notify
+    params:
+      channel: dashboard
+      level: critical

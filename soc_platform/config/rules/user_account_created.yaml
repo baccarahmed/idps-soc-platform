@@ -1,0 +1,18 @@
+# Regle de correlation : creation de compte systeme (TP2 S4).
+id: user_account_created
+name: "Creation de compte systeme"
+description: "Creation d'un compte via useradd/adduser detectee dans auth.log."
+enabled: true
+severity: High
+type: frequency
+window_seconds: 300
+threshold: 1
+group_by:
+  - host
+match:
+  - field: event_type
+    op: eq
+    value: user_account_created
+mitre:
+  - T1136.001
+playbook: contain_account_creation

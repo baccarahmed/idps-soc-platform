@@ -44,6 +44,13 @@ Chaque fichier `.yaml` dans `soc_platform/config/rules/` est validé par le mod�
 | ARP Spoofing | `arp_spoofing` | Critical | T1557 | 2 évts / 10 s | `src_ip` | `block_arp_spoofing` | 1.0 | soc-team | stable | 0.01 |
 | SSH Bruteforce | `ssh_bruteforce` | High | T1110 | 10 évts / 60 s | `src_ip` | `block_ssh_bruteforce` | 1.0 | soc-team | stable | 0.02 |
 | APT Exfiltration | `apt_data_exfil` | Critical | T1046, T1499, T1557 | 3 étapes / 30 min | `src_ip` | `block_apt_chain` | 0.9 | soc-team | experimental | 0.10 |
+| Outil d'attaque HTTP | `http_attack_tool` | High | T1595.002 | 1 évts / 300 s | `src_ip` | `block_http_attack` | 1.0 | soc-detection | stable | low |
+| Injection SQL | `sql_injection` | Critical | T1190 | 1 évts / 300 s | `src_ip` | `block_sql_injection` | 1.0 | soc-detection | stable | low |
+| Webshell PHP | `webshell_php` | Critical | T1505.003 | 1 évts / 300 s | `host` | `contain_webshell` | 1.0 | soc-detection | stable | low |
+| Création de compte | `user_account_created` | High | T1136.001 | 1 évts / 300 s | `host` | `contain_account_creation` | 1.0 | soc-detection | stable | low |
+| Modification de sudoers | `sudoers_tampering` | Critical | T1548.003 | 1 évts / 300 s | `host` | `contain_sudoers_tampering` | 1.0 | soc-detection | stable | low |
+| Intégrité fichier | `file_integrity` | High | T1565.001 | 1 évts / 300 s | `host` | `monitor_file_integrity` | 1.0 | soc-detection | stable | low |
+| Chaîne hybride NIDS→HIDS | `hybrid_nids_hids` | Critical | T1046, T1110, T1078 | 3 étapes / 30 min | `src_ip` | `block_hybrid_chain` | 1.0 | soc-detection | stable | low |
 
 ### 2.1 `syn_flood.yaml`
 Détecte une inondation de paquets TCP SYN sans ACK depuis une même source (DDoS L4).
@@ -75,6 +82,35 @@ Détecte une chaîne d'attaque multi-étapes (reconnaissance → exploitation �
 
 Si une étape arrive hors ordre ou si la fenêtre globale est dépassée, la séquence est remise à zéro sans alerte.
 
+### 2.7 Règles Option B — équivalents TP1 (NIDS/SIEM) et TP2 (HIDS/SOC)
+
+Ces règles comblent les écarts fonctionnels identifiés face aux TP imposés, sans
+installer les outils demandés (voir `docs/TP_DEROGATION.md`).
+
+| Règle | Source de l'événement | Équivalent imposé |
+|-------|-----------------------|-------------------|
+| `http_attack_tool` | User-Agent Nikto/sqlmap détecté par l'agent (`agent/detection.py`) | Signature Suricata |
+| `sql_injection` | Motif SQLi dans l'URI HTTP | Signature Suricata |
+| `webshell_php` | FIM HIDS : fichier PHP contenant `eval`, `system`, ... | Wazuh FIM + règle |
+| `user_account_created` | `auth.log` : `useradd` / `new user:` | Wazuh `auth.log` |
+| `sudoers_tampering` | `auth.log` / FIM : `visudo`, `/etc/sudoers` | Wazuh FIM |
+| `file_integrity` | FIM HIDS : modification d'un fichier surveillé | Wazuh FIM |
+| `hybrid_nids_hids` | Séquence NIDS → HIDS (voir 2.8) | Corrélation Wazuh + SIEM |
+
+### 2.8 `hybrid_nids_hids.yaml` — corrélation hybride
+
+Détecte une chaîne d'attaque qui traverse les deux capteurs :
+
+| Étape | `event_type` | Capteur | Technique MITRE | `order` |
+|-------|--------------|---------|-----------------|---------|
+| 1 | `port_scan` | NIDS (réseau) | T1046 | 1 |
+| 2 | `ssh_auth_failure` | HIDS (`auth.log`) | T1110 | 2 |
+| 3 | `ssh_auth_success` | HIDS (`auth.log`) | T1078 | 3 |
+
+Les trois étapes doivent partager la même IP source et survenir dans l'ordre en
+30 minutes. C'est cette règle qui matérialise la corrélation NIDS+HIDS attendue
+dans le TP2.
+
 ---
 
 ## 3. Playbooks SOAR (réponse automatique)
@@ -89,6 +125,13 @@ Chaque playbook `.yaml` dans `soc_platform/config/playbooks/` est validé par le
 | Blocage ARP Spoofing | `block_arp_spoofing` | auto | Non | `block_ip` (7200s, crit.) → `set_status` CONTAINED → `notify` |
 | Blocage SSH Bruteforce | `block_ssh_bruteforce` | auto | Non | (existante) |
 | Blocage chaine APT | `block_apt_chain` | auto | Non | `block_ip` (86400s) → `set_status` CONTAINED → `notify` (canal critique) |
+| Blocage outil HTTP | `block_http_attack` | auto | Non | `block_ip` (3600s) → `set_status` CONTAINED → `notify` |
+| Blocage injection SQL | `block_sql_injection` | auto | Non | `block_ip` (7200s) → `set_status` CONTAINED → `notify` (critique) |
+| Confinement webshell | `contain_webshell` | auto | **Oui** | `set_status` → `notify` (critique) |
+| Confinement compte | `contain_account_creation` | auto | **Oui** | `set_status` → `notify` |
+| Confinement sudoers | `contain_sudoers_tampering` | auto | **Oui** | `set_status` → `notify` (critique) |
+| Investigation FIM | `monitor_file_integrity` | auto | Non | `set_status` → `notify` |
+| Blocage chaîne hybride | `block_hybrid_chain` | auto | Non | `block_ip` (10800s) → `set_status` CONTAINED → `notify` (critique) |
 
 Actions SOAR supportées : `block_ip`, `unblock_ip`, `set_status`, `notify`, `misp_push`, `webhook`.
 
@@ -186,12 +229,26 @@ Les seuils ci-dessus sont calibrés pour le pcap de démonstration (petit volume
 - `soc_platform/config/rules/udp_flood.yaml`
 - `soc_platform/config/rules/port_scan.yaml`
 - `soc_platform/config/rules/arp_spoofing.yaml`
+- `soc_platform/config/rules/http_attack_tool.yaml` (Option B)
+- `soc_platform/config/rules/sql_injection.yaml` (Option B)
+- `soc_platform/config/rules/webshell_php.yaml` (Option B)
+- `soc_platform/config/rules/user_account_created.yaml` (Option B)
+- `soc_platform/config/rules/sudoers_tampering.yaml` (Option B)
+- `soc_platform/config/rules/file_integrity.yaml` (Option B)
+- `soc_platform/config/rules/hybrid_nids_hids.yaml` (Option B)
 
 **Créés (playbooks) :**
 - `soc_platform/config/playbooks/block_syn_flood.yaml`
 - `soc_platform/config/playbooks/block_udp_flood.yaml`
 - `soc_platform/config/playbooks/block_port_scan.yaml`
 - `soc_platform/config/playbooks/block_arp_spoofing.yaml`
+- `soc_platform/config/playbooks/block_http_attack.yaml` (Option B)
+- `soc_platform/config/playbooks/block_sql_injection.yaml` (Option B)
+- `soc_platform/config/playbooks/contain_webshell.yaml` (Option B)
+- `soc_platform/config/playbooks/contain_account_creation.yaml` (Option B)
+- `soc_platform/config/playbooks/contain_sudoers_tampering.yaml` (Option B)
+- `soc_platform/config/playbooks/monitor_file_integrity.yaml` (Option B)
+- `soc_platform/config/playbooks/block_hybrid_chain.yaml` (Option B)
 
 ---
 

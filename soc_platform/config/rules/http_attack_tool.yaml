@@ -1,0 +1,19 @@
+# Regle de correlation : outil de scan/exploitation HTTP (TP1 S2).
+# Equivalent pedagogique d'une signature Suricata sur le User-Agent Nikto/sqlmap.
+id: http_attack_tool
+name: "Outil d'attaque HTTP"
+description: "User-Agent d'un outil de scan ou d'exploitation web (Nikto, sqlmap, Nmap NSE)."
+enabled: true
+severity: High
+type: frequency
+window_seconds: 300
+threshold: 1
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: http_attack_tool
+mitre:
+  - T1595.002
+playbook: block_http_attack

@@ -19,6 +19,13 @@ attack_type_aliases:
   "Port Scan": port_scan
   "SSH Bruteforce": ssh_bruteforce
   "RDP Bruteforce": rdp_bruteforce
+  "Outil d'attaque HTTP": http_attack_tool
+  "Injection SQL": sql_injection
+  "Webshell PHP": webshell_php
+  "Creation de compte": user_account_created
+  "Modification de sudoers": sudoers_tampering
+  "Integrite fichier": file_integrity
+  "Chaine hybride NIDS -> HIDS": hybrid_nids_hids
 
 # Tactique MITRE ATT&CK (distincte de la colonne `phase` des alertes, qui reste
 # majoritairement UNKNOWN en production).
@@ -29,6 +36,13 @@ mitre_tactics:
   T1557: Command and Control
   T1048.003: Exfiltration
   T1071.004: Command and Control
+  T1595.002: Reconnaissance
+  T1190: Initial Access
+  T1078: Initial Access
+  T1505.003: Persistence
+  T1136.001: Persistence
+  T1548.003: Privilege Escalation
+  T1565.001: Impact
 
 vectors:
   - id: port_scan
@@ -84,4 +98,47 @@ vectors:
     family: "Attaque multi-étapes"
     tactic: Multi-étapes
     techniques: [T1046, T1499, T1557]
+    protocol: null
+  # --- Vecteurs Option B (TP1 NIDS/SIEM + TP2 HIDS/SOC) ---
+  - id: http_attack_tool
+    label: "Outil d'attaque HTTP"
+    family: Reconnaissance
+    tactic: Reconnaissance
+    techniques: [T1595.002]
+    protocol: HTTP
+  - id: sql_injection
+    label: "Injection SQL"
+    family: "Exploitation applicative"
+    tactic: Initial Access
+    techniques: [T1190]
+    protocol: HTTP
+  - id: webshell_php
+    label: "Webshell PHP"
+    family: Persistance
+    tactic: Persistence
+    techniques: [T1505.003]
+    protocol: HTTP
+  - id: user_account_created
+    label: "Création de compte système"
+    family: Persistance
+    tactic: Persistence
+    techniques: [T1136.001]
+    protocol: null
+  - id: sudoers_tampering
+    label: "Modification de sudoers"
+    family: "Élévation de privilèges"
+    tactic: Privilege Escalation
+    techniques: [T1548.003]
+    protocol: null
+  - id: file_integrity
+    label: "Intégrité fichier compromise"
+    family: "Altération de données"
+    tactic: Impact
+    techniques: [T1565.001]
+    protocol: null
+  - id: hybrid_nids_hids
+    label: "Chaîne hybride NIDS → HIDS"
+    family: "Attaque multi-étapes"
+    tactic: Multi-étapes
+    techniques: [T1046, T1110, T1078]
     protocol: null

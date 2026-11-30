@@ -1,0 +1,20 @@
+# Regle de correlation : integrite fichier compromise (TP2, equivalent Wazuh FIM).
+# Une modification/creation/suppression sur un fichier surveille declenche une
+# alerte si aucun marqueur plus fort (webshell, sudoers) ne s'applique.
+id: file_integrity
+name: "Integrite fichier compromise"
+description: "Modification d'un fichier surveille par le FIM (passwd, shadow, sshd_config, ...)."
+enabled: true
+severity: High
+type: frequency
+window_seconds: 300
+threshold: 1
+group_by:
+  - host
+match:
+  - field: event_type
+    op: eq
+    value: file_integrity
+mitre:
+  - T1565.001
+playbook: monitor_file_integrity

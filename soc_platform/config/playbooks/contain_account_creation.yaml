@@ -1,0 +1,21 @@
+# Playbook SOAR : confinement d'une creation de compte (TP2 S4).
+id: contain_account_creation
+name: "Confinement creation de compte"
+description: "Marque l'incident, notifie l'analyste et exige une approbation."
+enabled: true
+trigger: auto
+requires_approval: true
+steps:
+  - action: set_status
+    params:
+      status: TRIAGED
+  - action: set_status
+    params:
+      status: INVESTIGATING
+  - action: set_status
+    params:
+      status: CONTAINED
+  - action: notify
+    params:
+      channel: dashboard
+      level: warning

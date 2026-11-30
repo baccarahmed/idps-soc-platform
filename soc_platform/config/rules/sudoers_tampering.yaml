@@ -1,0 +1,18 @@
+# Regle de correlation : modification de sudoers (TP2 S4).
+id: sudoers_tampering
+name: "Modification de sudoers"
+description: "Edition de /etc/sudoers ou execution de visudo detectee dans auth.log."
+enabled: true
+severity: Critical
+type: frequency
+window_seconds: 300
+threshold: 1
+group_by:
+  - host
+match:
+  - field: event_type
+    op: eq
+    value: sudoers_tampering
+mitre:
+  - T1548.003
+playbook: contain_sudoers_tampering

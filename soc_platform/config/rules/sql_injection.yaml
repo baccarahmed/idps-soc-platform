@@ -1,0 +1,18 @@
+# Regle de correlation : injection SQL dans une requete HTTP (TP1 S3).
+id: sql_injection
+name: "Injection SQL HTTP"
+description: "Motif d'injection SQL (UNION SELECT, OR 1=1, SLEEP, ...) dans l'URI."
+enabled: true
+severity: Critical
+type: frequency
+window_seconds: 300
+threshold: 1
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: sql_injection
+mitre:
+  - T1190
+playbook: block_sql_injection

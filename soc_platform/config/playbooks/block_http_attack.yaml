@@ -1,0 +1,25 @@
+# Playbook SOAR : blocage d'un outil d'attaque HTTP (TP1 S2).
+id: block_http_attack
+name: "Reponse outil d'attaque HTTP"
+description: "Bloque la source, marque l'incident contenu et notifie l'analyste."
+enabled: true
+trigger: auto
+requires_approval: false
+steps:
+  - action: block_ip
+    params:
+      ttl_seconds: 3600
+      reason: http_attack_tool
+  - action: set_status
+    params:
+      status: TRIAGED
+  - action: set_status
+    params:
+      status: INVESTIGATING
+  - action: set_status
+    params:
+      status: CONTAINED
+  - action: notify
+    params:
+      channel: dashboard
+      level: warning

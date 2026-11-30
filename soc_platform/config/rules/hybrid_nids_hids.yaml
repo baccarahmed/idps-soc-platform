@@ -1,0 +1,35 @@
+# ---------------------------------------------------------------------------
+# Correlation hybride NIDS + HIDS (TP2) :
+#   reconnaissance reseau (port_scan, NIDS)
+#   -> echecs d'authentification hote (ssh_auth_failure, HIDS auth.log)
+#   -> connexion reussie (ssh_auth_success, HIDS auth.log).
+# Les trois etapes partagent la meme IP source et surviennent dans l'ordre.
+# ---------------------------------------------------------------------------
+id: hybrid_nids_hids
+name: "Chaine hybride NIDS -> HIDS"
+description: "Reconnaissance reseau puis brute-force SSH puis acces reussi depuis la meme source."
+enabled: true
+severity: Critical
+type: sequence
+window_seconds: 1800
+threshold: 1
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: port_scan
+    order: 1
+  - field: event_type
+    op: eq
+    value: ssh_auth_failure
+    order: 2
+  - field: event_type
+    op: eq
+    value: ssh_auth_success
+    order: 3
+mitre:
+  - T1046
+  - T1110
+  - T1078
+playbook: block_hybrid_chain

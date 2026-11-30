@@ -1,0 +1,23 @@
+# Playbook SOAR : confinement d'un webshell (TP2 S3).
+# Action non destructive (pas de blocage IP : l'evenement est hote) mais
+# approbation humaine requise avant changement d'etat definitif.
+id: contain_webshell
+name: "Confinement webshell"
+description: "Isole l'incident, notifie l'analyste et exige une approbation."
+enabled: true
+trigger: auto
+requires_approval: true
+steps:
+  - action: set_status
+    params:
+      status: TRIAGED
+  - action: set_status
+    params:
+      status: INVESTIGATING
+  - action: set_status
+    params:
+      status: CONTAINED
+  - action: notify
+    params:
+      channel: dashboard
+      level: critical
