@@ -1,0 +1,23 @@
+# ---------------------------------------------------------------------------
+# Regle de correlation : Port Scan (BF03).
+# Scenario : decouverte de services ouverts en scannant un grand nombre de
+# ports cibles depuis une meme source IP (reconnaissance ATT&CK).
+# Seuil calque sur le ground truth du pcap de demo : 20 ports consecutifs.
+# ---------------------------------------------------------------------------
+id: port_scan
+name: "Port Scan Detection"
+description: "Depasse le seuil de ports cibles uniques scannes depuis une meme source IP sur une fenetre glissante."
+enabled: true
+severity: Medium
+type: frequency
+window_seconds: 10
+threshold: 10
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: port_scan
+mitre:
+  - T1046
+playbook: block_port_scan

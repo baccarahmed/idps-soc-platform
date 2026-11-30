@@ -1,0 +1,13 @@
+[Unit]
+Description=Sauvegarde quotidienne TimescaleDB + Redis (SOC Platform)
+After=network.target postgresql.service redis.service
+
+[Timer]
+# Execution quotidienne a 02h00
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+# Redemarrage si echec
+Unit=soc-backup.service
+
+[Install]
+WantedBy=timers.target

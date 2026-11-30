@@ -1,0 +1,113 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\citation{rfc5737}
+\@writefile{toc}{\contentsline {chapter}{\numberline {3}Analyse et conception}{33}{chapter.3}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{chap:conception}{{3}{33}{Analyse et conception}{chapter.3}{}}
+\newlabel{chap:conception@cref}{{[chapter][3][]3}{[1][33][]33}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.1}Spécification des besoins}{33}{section.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1.1}Acteurs et responsabilités}{33}{subsection.3.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1.2}Besoins fonctionnels BF01--BF08}{33}{subsection.3.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1.3}Besoins non fonctionnels BNF01--BNF09}{33}{subsection.3.1.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3.1}{\ignorespaces Acteurs du système et frontières d'interaction.}}{34}{table.caption.18}\protected@file@percent }
+\newlabel{tab:acteurs}{{3.1}{34}{Acteurs du système et frontières d'interaction}{table.caption.18}{}}
+\newlabel{tab:acteurs@cref}{{[table][1][3]3.1}{[1][33][]34}{}{}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3.2}{\ignorespaces Besoins fonctionnels et niveau de preuve.}}{35}{table.caption.19}\protected@file@percent }
+\newlabel{tab:bf}{{3.2}{35}{Besoins fonctionnels et niveau de preuve}{table.caption.19}{}}
+\newlabel{tab:bf@cref}{{[table][2][3]3.2}{[1][33][]35}{}{}{}}
+\citation{larman2003}
+\@writefile{lot}{\contentsline {table}{\numberline {3.3}{\ignorespaces Besoins non fonctionnels et niveau de preuve.}}{36}{table.caption.20}\protected@file@percent }
+\newlabel{tab:bnf}{{3.3}{36}{Besoins non fonctionnels et niveau de preuve}{table.caption.20}{}}
+\newlabel{tab:bnf@cref}{{[table][3][3]3.3}{[1][33][]36}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.2}Planification Scrum reconstituée}{36}{section.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Avertissement méthodologique.}{36}{section*.21}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Rôles et rituels reconstitués.}{36}{section*.22}\protected@file@percent }
+\citation{nist800207}
+\citation{cisv8}
+\@writefile{toc}{\contentsline {paragraph}{Backlog et définition de la fin.}{37}{section*.23}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3.4}{\ignorespaces Sprints reconstitués sur douze semaines ; les jalons datés sont les seules preuves historiques.}}{37}{table.caption.24}\protected@file@percent }
+\newlabel{tab:sprints}{{3.4}{37}{Sprints reconstitués sur douze semaines ; les jalons datés sont les seules preuves historiques}{table.caption.24}{}}
+\newlabel{tab:sprints@cref}{{[table][4][3]3.4}{[1][37][]37}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.3}Architecture haut niveau et frontières de confiance}{37}{section.3.3}\protected@file@percent }
+\citation{scapy}
+\citation{fastapi}
+\citation{rfc5424}
+\citation{redistreams}
+\@writefile{lof}{\contentsline {figure}{\numberline {3.1}{\ignorespaces Architecture globale, réseaux Docker et frontières de confiance. Seuls les ports \texttt  {:8001} et \texttt  {:8501} sont publiés sur l'hôte ; \texttt  {:514} et \texttt  {:9100} restent internes, et \texttt  {:5432} / \texttt  {:6379} ne sont jamais exposés.}}{38}{figure.caption.25}\protected@file@percent }
+\newlabel{fig:architecture-globale}{{3.1}{38}{Architecture globale, réseaux Docker et frontières de confiance. Seuls les ports \texttt {:8001} et \texttt {:8501} sont publiés sur l'hôte ; \texttt {:514} et \texttt {:9100} restent internes, et \texttt {:5432} / \texttt {:6379} ne sont jamais exposés}{figure.caption.25}{}}
+\newlabel{fig:architecture-globale@cref}{{[figure][1][3]3.1}{[1][37][]38}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.4}Architecture du capteur IDPS}{38}{section.3.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3.5}Architecture SOC en couches}{38}{section.3.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3.2}{\ignorespaces Architecture interne du capteur : capture, huit détecteurs, décision, prévention, interface, journalisation et couplage avec le SOC.}}{39}{figure.caption.26}\protected@file@percent }
+\newlabel{fig:capteur}{{3.2}{39}{Architecture interne du capteur : capture, huit détecteurs, décision, prévention, interface, journalisation et couplage avec le SOC}{figure.caption.26}{}}
+\newlabel{fig:capteur@cref}{{[figure][2][3]3.2}{[1][38][]39}{}{}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3.3}{\ignorespaces Architecture en couches de la plateforme SOC. Les dépendances du pipeline sont injectées : la corrélation est pure, la persistance est idempotente et la réponse est auditable.}}{39}{figure.caption.27}\protected@file@percent }
+\newlabel{fig:soc-couches}{{3.3}{39}{Architecture en couches de la plateforme SOC. Les dépendances du pipeline sont injectées : la corrélation est pure, la persistance est idempotente et la réponse est auditable}{figure.caption.27}{}}
+\newlabel{fig:soc-couches@cref}{{[figure][3][3]3.3}{[1][38][]39}{}{}{}}
+\citation{jensen2017}
+\citation{nist80061}
+\@writefile{toc}{\contentsline {paragraph}{Collecte et transport.}{40}{section*.28}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Normalisation et stockage.}{40}{section*.29}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Analyse, incident et réponse.}{40}{section*.30}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3.4}{\ignorespaces Séquence de réponse SOAR : alerte, incident, planification, gate \texttt  {requires\_approval}, audit dans \texttt  {actions}, appel de l'agent puis transition \texttt  {CONTAINED}.}}{40}{figure.caption.31}\protected@file@percent }
+\newlabel{fig:sequence-soar}{{3.4}{40}{Séquence de réponse SOAR : alerte, incident, planification, gate \texttt {requires\_approval}, audit dans \texttt {actions}, appel de l'agent puis transition \texttt {CONTAINED}}{figure.caption.31}{}}
+\newlabel{fig:sequence-soar@cref}{{[figure][4][3]3.4}{[1][40][]40}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.6}Modèle de données}{41}{section.3.6}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3.5}{\ignorespaces Schéma logique des treize tables. L'hypertable \texttt  {events}, les clés composites et les deux tables d'audit constituent les points de conception structurants.}}{41}{figure.caption.32}\protected@file@percent }
+\newlabel{fig:schema-bdd}{{3.5}{41}{Schéma logique des treize tables. L'hypertable \texttt {events}, les clés composites et les deux tables d'audit constituent les points de conception structurants}{figure.caption.32}{}}
+\newlabel{fig:schema-bdd@cref}{{[figure][5][3]3.5}{[1][41][]41}{}{}{}}
+\citation{mitreattack}
+\citation{hutchins2011}
+\citation{docker}
+\@writefile{toc}{\contentsline {section}{\numberline {3.7}Modélisation des menaces}{42}{section.3.7}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3.5}{\ignorespaces Analyse STRIDE par composant frontière.}}{42}{table.caption.33}\protected@file@percent }
+\newlabel{tab:stride}{{3.5}{42}{Analyse STRIDE par composant frontière}{table.caption.33}{}}
+\newlabel{tab:stride@cref}{{[table][5][3]3.5}{[1][42][]42}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.8}Environnement de travail}{42}{section.3.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Chaîne Python et conteneurs.}{42}{section*.35}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3.6}{\ignorespaces Couverture MITRE ATT\&CK : statut réel au 27/11/2026 et constats associés.}}{43}{table.caption.34}\protected@file@percent }
+\newlabel{tab:mitre}{{3.6}{43}{Couverture MITRE ATT\&CK : statut réel au 27/11/2026 et constats associés}{table.caption.34}{}}
+\newlabel{tab:mitre@cref}{{[table][6][3]3.6}{[1][42][]43}{}{}{}}
+\citation{prometheus}
+\citation{react}
+\citation{rfc5737}
+\@writefile{toc}{\contentsline {paragraph}{Données, file et observabilité.}{44}{section*.36}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Interface et outillage documentaire.}{44}{section*.37}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Intégration continue et profils TI.}{44}{section*.38}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3.9}Conclusion du chapitre}{44}{section.3.9}\protected@file@percent }
+\@setckpt{chapters/03-analyse-conception}{
+\setcounter{page}{45}
+\setcounter{equation}{0}
+\setcounter{enumi}{3}
+\setcounter{enumii}{0}
+\setcounter{enumiii}{0}
+\setcounter{enumiv}{0}
+\setcounter{footnote}{0}
+\setcounter{mpfootnote}{0}
+\setcounter{part}{0}
+\setcounter{chapter}{3}
+\setcounter{section}{9}
+\setcounter{subsection}{0}
+\setcounter{subsubsection}{0}
+\setcounter{paragraph}{0}
+\setcounter{subparagraph}{0}
+\setcounter{figure}{5}
+\setcounter{table}{6}
+\setcounter{parentequation}{0}
+\setcounter{LT@tables}{0}
+\setcounter{LT@chunks}{0}
+\setcounter{float@type}{8}
+\setcounter{caption@flags}{2}
+\setcounter{continuedfloat}{0}
+\setcounter{subfigure}{0}
+\setcounter{subtable}{0}
+\setcounter{r@tfl@t}{0}
+\setcounter{lstnumber}{1}
+\setcounter{NAT@ctr}{0}
+\setcounter{section@level}{1}
+\setcounter{Item}{11}
+\setcounter{Hfootnote}{0}
+\setcounter{bookmark@seq@number}{39}
+\setcounter{lstlisting}{0}
+}

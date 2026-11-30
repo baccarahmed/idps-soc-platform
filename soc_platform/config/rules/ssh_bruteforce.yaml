@@ -1,0 +1,19 @@
+# Regle de correlation : brute-force SSH (BF03).
+# Scenario de demonstration 1 (§6.1).
+id: ssh_bruteforce
+name: "Brute-force SSH"
+description: "10 echecs d'authentification SSH depuis une meme source en 60 s."
+enabled: true
+severity: High
+type: frequency
+window_seconds: 60
+threshold: 10
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: ssh_auth_failure
+mitre:
+  - T1110
+playbook: block_ssh_bruteforce

@@ -1,0 +1,34 @@
+# ---------------------------------------------------------------------------
+# Regle de correlation : APT Data Exfiltration (sequence multi-etapes, BF03).
+# Scenario : chaine d'attaque reconnaissance -> exploitation -> exfiltration
+# depuis une meme source IP sur une fenetre globale.
+# Chaque etape doit survenir dans l'ordre defini par ``order``.
+# ---------------------------------------------------------------------------
+id: apt_data_exfil
+name: "APT - Exfiltration multi-etapes"
+description: "Détecte une chaîne reconnaissance (port_scan) puis exploitation (syn_flood) puis usurpation MITM (arp_spoofing) depuis une même source IP."
+enabled: true
+severity: Critical
+type: sequence
+window_seconds: 1800
+threshold: 1
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: port_scan
+    order: 1
+  - field: event_type
+    op: eq
+    value: syn_flood
+    order: 2
+  - field: event_type
+    op: eq
+    value: arp_spoofing
+    order: 3
+mitre:
+  - T1046
+  - T1499
+  - T1557
+playbook: block_apt_chain

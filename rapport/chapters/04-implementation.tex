@@ -1,0 +1,485 @@
+\chapter{Implémentation}\label{chap:implementation}
+
+Ce chapitre décrit l'implémentation réellement présente dans le dépôt au 27/11/2026. Il prolonge la discipline de preuve introduite au \cref{chap:conception} : une affirmation est étiquetée \emph{conforme au code} lorsqu'elle résulte de la lecture des sources, \emph{prouvée par test} lorsqu'un test unitaire ou d'intégration du dépôt l'exerce effectivement, et \emph{à prouver en environnement cible} lorsqu'elle suppose une machine virtuelle, un pare-feu pfSense ou un trafic live. La troisième catégorie n'est jamais présentée comme un résultat : elle est décrite sous forme de protocole ou de perspective. Aucune attaque contre un tiers n'a été exécutée ; les adresses d'exemple appartiennent aux blocs de documentation \texttt{192.0.2.0/24}, \texttt{198.51.100.0/24} et \texttt{203.0.113.0/24}. Les valeurs \texttt{127.0.0.1} et \texttt{255.255.255.255} ne sont citées que comme adresses spéciales refusées ou utilisées en écoute locale, jamais comme cibles d'un scénario.
+
+Trois règles de priorité structurent la lecture. Premièrement, le code et les tests priment sur les documents : le rapport d'architecture \S~13 annonce à tort l'absence de tableau de bord et d'opérations CRUD, alors que \texttt{soc\_platform/dashboard/app.py} existe et que les routes de lecture et d'écriture sont exposées par l'API. Deuxièmement, les fichiers \texttt{YAML} de \texttt{soc\_platform/config/rules/} et \texttt{soc\_platform/config/playbooks/} font foi pour la corrélation et la réponse : \texttt{RULES\_CATALOG.md}, qui n'en liste que six, est obsolescent face aux dix règles et aux dix playbooks effectivement chargés. Troisièmement, les mesures obtenues sur l'instance de démonstration ou sur le jeu de données d'apprentissage ne sont pas des preuves de comportement sur l'infrastructure visée.
+
+La chaîne implémentée suit cinq frontières : le capteur \texttt{agent/} capture et décide localement, le collecteur \texttt{soc\_platform/collector/} reçoit et normalise, le moteur de corrélation \texttt{soc\_platform/correlation/} qualifie, la couche \texttt{soc\_platform/incident/} et \texttt{soc\_platform/soar/} engage la réponse, et l'interface \texttt{frontend/src/} restitue les résultats. Les sections suivantes détaillent chaque frontière en conservant la distinction entre ce qui est écrit, ce qui est testé et ce qui reste à valider en cible.
+
+\section{Capture, extraction et détection locale}
+
+\subsection{Capture et frontière temporelle}
+
+La capture est portée par \texttt{PacketSniffer}, un thread démon qui s'appuie sur \texttt{scapy.all.sniff} \citep{scapy}. Trois décisions de conception sont visibles dans le code. Le filtre \texttt{\_BPF\_FILTER} exclut le trafic loopback et le broadcast Ethernet afin de limiter la capture au trafic pertinent ; \texttt{store=0} évite de conserver les paquets en mémoire ; l'appel tente d'abord \texttt{promisc=False} puis, en cas d'échec, \texttt{promisc=True}, avec relance après trois secondes tant que \texttt{stop\_event} n'est pas positionné. Les paquets sont déposés dans une \texttt{Queue} partagée avec la boucle d'analyse, ce qui sépare l'acquisition du traitement et rend le composant remplaçable dans les tests.
+
+La décision la plus importante est l'horodatage. \texttt{extract\_packet\_data(packet, ts)} est une fonction unique, appelée aussi bien par la capture live avec \texttt{time.time()} que par le rejeu de \texttt{pcap} avec \texttt{float(pkt.time)}. Toutes les fenêtres glissantes du moteur -- SYN sur 5~s, port scan sur 10~s, DNS sur 60~s, ML sur 5~s -- et le cooldown de 60~s utilisent la valeur \texttt{ts} transmise, jamais l'heure de traitement. Injecter l'heure murale en rejeu contracterait toutes les fenêtres sur l'instant de lecture et ferait déclencher les seuils simultanément : la démonstration paraîtrait parfaite sans rien prouver. L'extrait suivant montre cette interface et le normalisateur de type DNS qui évite deux chemins divergents entre \texttt{"16"} et \texttt{"TXT"}.
+
+\begin{lstlisting}[caption={Interface d'extraction partagée entre capture live et rejeu (extrait de \texttt{agent/extraction.py}).},label={cod:extraction}]
+def extract_packet_data(packet: Packet, ts: float) -> dict[str, Any]:
+    """ts = time.time() en live, float(pkt.time) en rejeu."""
+    data = {"timestamp": ts, "protocol": "UNKNOWN", "src_ip": "N/A",
+            "dst_ip": "N/A", "src_port": "N/A", "dst_port": "N/A",
+            "tcp_flags": "N/A", "tcp_seq": 0, "packet_size": len(packet)}
+    if IP in packet or IPv6 in packet:
+        if TCP in packet:
+            data.update(protocol="TCP", src_port=packet[TCP].sport,
+                        dst_port=packet[TCP].dport,
+                        tcp_flags=str(packet[TCP].flags))
+        elif UDP in packet:
+            data.update(protocol="UDP", src_port=packet[UDP].sport,
+                        dst_port=packet[UDP].dport)
+            if DNS in packet:
+                data["protocol"] = "DNS"
+                data["dns_type"] = dns_qtype_name(packet[DNS].qd.qtype)
+    elif ARP in packet:
+        data.update(protocol="ARP", src_ip=packet[ARP].psrc,
+                    src_mac=packet[ARP].hwsrc)
+    return data
+\end{lstlisting}
+
+Le dictionnaire produit conserve toujours les mêmes clés, avec des valeurs sentinelles \texttt{N/A} lorsque la couche est absente. Cette stabilité de schéma est une condition de testabilité : les huit détecteurs lisent les mêmes champs sans branchement sur l'origine du paquet. La \cref{fig:pipeline-detection} résume le chemin complet, depuis la capture jusqu'à la décision et à la remontée vers le SOC.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  scale=0.86,transform shape,font=\scriptsize,
+  arr/.style={-{Stealth[length=2mm]},semithick,black!65},
+  box/.style={draw=black!55,rounded corners,align=center,inner sep=4pt},
+  capbox/.style={box,fill=blue!7,minimum width=4.0cm,minimum height=0.62cm},
+  det/.style={box,fill=orange!8,minimum width=3.5cm,minimum height=0.62cm},
+  dec/.style={box,fill=red!8,minimum width=3.5cm,minimum height=0.62cm},
+  note/.style={font=\tiny,black!70,align=center}
+]
+\node[capbox] (sniff) at (0,5.6) {Capture \texttt{Scapy} -- \texttt{store=0}, filtre BPF};
+\node[capbox] (queue) at (0,4.4) {File \texttt{PACKET\_QUEUE} (thread-safe)};
+\node[capbox] (extract) at (0,3.2) {\texttt{extract\_packet\_data(packet, ts)}};
+\node[note,below=2pt] at (extract.south) {horodatage du paquet, jamais du traitement};
+\node[det] (guard) at (-4.0,1.9) {Garde-fous\\blacklist, 20\,000~pps par IP};
+\node[det] (rules) at (0,1.9) {Huit détecteurs\\fenêtres glissantes};
+\node[det] (ml) at (4.0,1.9) {Évaluation ML\\cache de score 10~s};
+\node[dec] (cool) at (0,0.5) {Sévérité maximale puis cooldown 60~s};
+\node[dec] (act) at (-3.2,-0.8) {\texttt{drop}, \texttt{block}, \texttt{ask}};
+\node[dec] (mon) at (3.2,-0.8) {\texttt{monitor}, \texttt{alert}};
+\node[box,fill=gray!10] (soc) at (0,-2.1) {Remontée REST \texttt{/events/idps} vers \texttt{soc-api}};
+\draw[arr] (sniff.south) -- (queue.north);
+\draw[arr] (queue.south) -- (extract.north);
+\draw[arr] (extract.south west) .. controls (-2.6,2.9) .. (guard.north);
+\draw[arr] (extract.south) -- (rules.north);
+\draw[arr] (extract.south east) .. controls (2.6,2.9) .. (ml.north);
+\draw[arr] (guard.south east) .. controls (-1.8,1.1) .. (cool.north west);
+\draw[arr] (rules.south) -- (cool.north);
+\draw[arr] (ml.south west) .. controls (1.8,1.1) .. (cool.north east);
+\draw[arr] (cool.south west) -- (act.north);
+\draw[arr] (cool.south east) -- (mon.north);
+\draw[arr] (act.south) .. controls (-1.6,-1.5) .. (soc.north west);
+\draw[arr] (mon.south) .. controls (1.6,-1.5) .. (soc.north east);
+\end{tikzpicture}
+\caption{Pipeline de détection locale : les garde-fous précèdent les détecteurs, la décision est prise après cooldown et la remontée REST reste découplée de la prévention.}
+\label{fig:pipeline-detection}
+\end{figure}
+
+\subsection{Huit détecteurs et seuils}
+
+Le moteur \texttt{DetectionEngine} applique huit familles de détecteurs dans un ordre explicite, de la plus spécifique à la plus générique. Le \cref{tab:detecteurs} donne les seuils et les sévérités observés dans \texttt{agent/detection.py}. Chaque détecteur retourne un triplet \texttt{(détection, description, sévérité)} ; \texttt{analyze\_packet()} conserve la sévérité maximale selon le rang \texttt{Info < Low < Medium < High < Critical}, puis applique le cooldown par couple \texttt{(adresse source, type simplifié)}.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Détecteurs du capteur, seuils conformes au code et niveau de preuve.}
+\label{tab:detecteurs}
+\begin{tabularx}{\linewidth}{@{}p{2.2cm}p{3.9cm}p{2.1cm}p{1.6cm}X@{}}
+\toprule
+Détecteur & Signal et fenêtre & Seuil & Sévérité & Preuve / décision \\
+\midrule
+SYN flood & Paquets TCP dont le drapeau est \texttt{S}, fenêtre glissante de 5~s & 100 & High & \emph{Code + test}~: \texttt{block} \\
+UDP flood & Paquets UDP par source, fenêtre de 5~s & 500 & High & \emph{Code + test}~: \texttt{block} \\
+Port scan & Ports destination distincts par source, fenêtre de 10~s & 10 & Medium & \emph{Code + test}~: \texttt{ask} \\
+ARP spoof & Changements de MAC pour une même IP, purge après 60~s & 2 & Critical & \emph{Code}~: \texttt{block} \\
+Exfiltration DNS & Requêtes DNS par source, fenêtre de 60~s & 100 & High & \emph{Code}~: \texttt{block} \\
+Tunnel DNS & Sous-domaine de plus de 50~caractères ou 16 requêtes \texttt{TXT} en 60~s & 50~car. / 16 & Critical & \emph{Code + test}~: \texttt{block} \\
+Balisage C2 & Au moins 5 connexions vers la même cible, CV des intervalles $\leq 0{,}35$, intervalles de 5 à 3\,600~s & 5 & High & \emph{Code + test}~: \texttt{block} \\
+Anomalie ML & Confiance d'ensemble $\geq 0{,}75$ sur une fenêtre de 5~s & $0{,}75$ & High & \emph{Code + test}~: \texttt{block}, explication SHAP \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Deux précisions évitent une lecture trop mécanique du \cref{tab:detecteurs}. D'une part, \texttt{\_check\_beaconing\_ml()} complète le détecteur périodique lorsque le modèle dédié au balisage est entraîné ; il partage la même clé de connexion \texttt{(source, destination, port, protocole)} et n'augmente pas le nombre de familles annoncées. D'autre part, la sévérité n'est pas la décision : le port scan est \texttt{Medium} et donc soumis à une demande d'approbation (\texttt{ask}), tandis que l'ARP spoofing et le tunnel DNS sont \texttt{Critical} et déclenchent un blocage automatique. Les adresses loopback sont écartées avant toute analyse, une adresse déjà en blacklist produit \texttt{BLOCKED}/\texttt{drop}, et une source en surrégime produit \texttt{RATE\_LIMITED}/\texttt{drop}.
+
+\subsection{Décisions, cooldown et nettoyage}
+
+Le garde-fou de disponibilité le plus visible est le limiteur de débit par source : \texttt{RATE\_LIMIT\_PPS = 20000} sur une fenêtre de 1~s, avec une période d'ignorance de 10~s lorsque le seuil est dépassé. Les historiques sont purgés toutes les 30~s par \texttt{cleanup\_histories()} : SYN et UDP sur 5~s, DNS sur 60~s, port scan sur 10~s, ARP sur 60~s, beaconing et états de flux sur 24~h, fenêtre ML sur 10~s. Le cooldown d'alerte de 60~s est calculé dans le temps du trafic, ce qui le rend cohérent en rejeu comme en capture live. L'extrait suivant donne la politique de décision, qui est \emph{conforme au code} et couverte par des tests unitaires ; son effet sur un pare-feu réel reste \emph{à prouver en environnement cible}.
+
+\begin{lstlisting}[caption={Politique de décision du capteur (extrait de \texttt{agent/detection.py}).},label={cod:decision}]
+def _should_alert(self, ip_src, attack_type, now):
+    simple_type = attack_type.split('(')[0].strip()
+    key = (ip_src, simple_type)
+    if key in self.recent_alerts:
+        if now - self.recent_alerts[key] < ALERT_COOLDOWN:
+            return False
+    self.recent_alerts[key] = now
+    return True
+
+def _handle_attack(self, ip_src, attack_type, severity, data=None):
+    if ip_src and ip_src != 'N/A':
+        if severity in ["Critical", "High"]:
+            return "block"
+        if severity == "Medium":
+            return "ask"
+        return "alert"
+    return "alert"
+\end{lstlisting}
+
+\section{Prévention et API de blocage}
+
+\subsection{Garde-fou d'adressage}
+
+La fonction \texttt{is\_blockable\_ip()} de \texttt{agent/extraction.py} est le point de passage obligatoire de toute décision de blocage, quelle que soit son origine : détecteur local, consigne d'un playbook, enrichissement ou saisie manuelle. Elle refuse les chaînes vides ou \texttt{N/A}, les adresses non parsables, le loopback, le link-local IPv4 et IPv6, le multicast, l'adresse non spécifiée et le broadcast \texttt{255.255.255.255}. Les plages privées restent bloquables : les exclure serait incorrect puisqu'elles sont la cible privilégiée d'une attaque interne. Sur le réseau de démonstration, où tout le trafic est privé, le blocage est traité comme une quarantaine logique plutôt que comme une règle de pare-feu. Ce comportement est \emph{conforme au code} et la fonction est directement testable ; il ne démontre pas à lui seul l'efficacité d'un \texttt{iptables} sur la machine virtuelle visée.
+
+\subsection{Prévention locale}
+
+\texttt{PreventionSystem} tient une liste noire à deux supports : la table SQLite via \texttt{DatabaseManager} et le fichier canonique \texttt{data/blacklist.txt}. Le chemin est validé par \texttt{\_validate\_blacklist\_path()}, qui compare \texttt{os.path.realpath()} aux répertoires autorisés et refuse toute tentative de traversal. Une mise en correspondance \texttt{\_firewall\_cache} de 60~s évite les appels redondants à \texttt{netsh} ou \texttt{iptables}. Les commandes sont construites sous forme de listes d'arguments et lancées avec \texttt{shell=False}, ce qui supprime l'injection de commande par interpolation d'une adresse ; le paramètre \texttt{ip} est validé au préalable. Sous Windows, la règle nommée \texttt{IDPS\_Block\_<adresse>} est ajoutée ou supprimée via \texttt{netsh advfirewall} ; sous Linux, la règle \texttt{iptables -A INPUT -s <adresse> -j DROP} est appliquée puis retirée avec \texttt{-D}. Enfin, \texttt{send\_tcp\_reset()} forge un RST en inversant source et destination après validation \texttt{ipaddress.ip\_address()}, en ignorant le loopback.
+
+Cette couche est \emph{conforme au code} ; sa robustesse est \emph{prouvée par test} pour le garde-fou d'adresse et pour l'absence d'exécution shell. Trois limites doivent rester explicites : les erreurs de privilèges du pare-feu sont journalisées puis avalées (F-10), la persistance du fichier et de la base n'a pas été vérifiée après redémarrage sur la cible (F-15), et la levée automatique d'une règle après expiration du TTL n'est pas implémentée dans l'agent (F-14).
+
+\subsection{API HTTPS de blocage de l'agent}
+
+Le capteur expose un service minimal fondé sur la bibliothèque standard, afin de ne pas embarquer \texttt{FastAPI} dans l'image \texttt{agent}. Quatre routes sont définies : \texttt{POST /block}, \texttt{DELETE /block/\{ip\}}, \texttt{GET /blocked} et \texttt{GET /health}. Le serveur \texttt{ThreadingHTTPSServer} enveloppe le socket dans un contexte \texttt{ssl.SSLContext(PROTOCOL\_TLS\_SERVER)}. Par défaut, un certificat auto-signé de 365~jours est généré par \texttt{openssl} sous \texttt{agent/certs/} ; en déploiement, les variables \texttt{AGENT\_BLOCK\_CERT\_FILE} et \texttt{AGENT\_BLOCK\_KEY\_FILE} permettent de fournir un certificat signé par une autorité de confiance. L'écoute est limitée par défaut à \texttt{127.0.0.1} et le point d'entrée refuse de démarrer sans clé API, comparée en temps constant avec \texttt{hmac.compare\_digest}.
+
+Le corps de \texttt{POST /block} accepte \texttt{ip}, \texttt{ttl\_seconds} et \texttt{reason} ; le TTL est renvoyé dans la réponse mais n'est pas appliqué par \texttt{PreventionSystem}, ce qui constitue une divergence entre le contrat affiché et l'effet réel (F-14). La valeur \texttt{new} distingue un blocage effectivement ajouté d'une adresse déjà connue. L'audit SOC trace séparément la proposition et l'approbation humaine, mais l'horodatage d'expiration n'est pas répercuté sur le pare-feu local. Le \cref{tab:endpoints} situe cette API parmi les surfaces HTTP du système.
+
+\section{Collecte, normalisation et persistance}
+
+\subsection{Points d'entrée REST et collecte syslog}
+
+L'API centrale est construite par la fabrique \texttt{create\_app()}, qui reçoit ses dépendances en paramètres et peut donc être instanciée sans Redis ni PostgreSQL dans les tests. Elle s'appuie sur \texttt{FastAPI} \citep{fastapi} et sur deux familles de routes : l'ingestion, toujours incluse, et les routes de lecture et de gestion ajoutées lorsqu'un \texttt{store} est fourni. Le collecteur REST \texttt{soc\_platform/collector/ingestion.py} expose \texttt{POST /events}, \texttt{POST /events/batch} et \texttt{POST /events/idps}, tous avec le statut 202. Les deux premiers attendent des objets validés par \texttt{NormalizedEvent} ; le troisième accepte un objet ou une liste d'alertes JSON brutes du capteur et les convertit avec \texttt{from\_idps\_alert()}. Les éléments inexploitables sont comptés dans \texttt{rejected} sans interrompre le lot, ce qui évite qu'une seule alerte mal formée ne perde tout un envoi. L'authentification par \texttt{X-API-Key} utilise \texttt{hmac.compare\_digest} sur la clé SOC globale et les clés agents ; \texttt{\_agent\_label()} déduit l'identifiant du capteur de la clé présentée lorsqu'il manque dans le corps.
+
+Le collecteur syslog écoute en UDP et en TCP sur le port 514. \texttt{SyslogParser.parse()} délègue à \texttt{from\_syslog()} la reconnaissance des formats RFC 3164 et RFC 5424 \citep{rfc5424}, puis enrichit l'événement avec les attributs d'actif via \texttt{AssetResolver}. Quatre adaptateurs coexistent dans \texttt{soc\_platform/normalizer/} : \texttt{idps\_adapter}, \texttt{syslog\_adapter}, \texttt{suricata\_adapter} et \texttt{zeek\_adapter}. La fonction \texttt{\_handle()} ne laisse jamais remonter d'exception : une ligne invalide est journalisée puis ignorée. Une liste \texttt{SYSLOG\_TRUSTED\_HOSTS} peut restreindre les sources autorisées ; lorsqu'elle est vide, tous les hôtes sont acceptés, ce qui est un mode de développement et non une posture de production. Le serveur est lié par défaut à la boucle et démarré dans le \texttt{lifespan} de l'API. Le flux pfSense décrit dans la procédure de démonstration est donc un protocole \emph{à prouver en environnement cible} (F-26), pas un résultat observé.
+
+\subsection{Schéma commun et file durable}
+
+Le schéma \texttt{NormalizedEvent} impose les mêmes clés à toutes les sources : horodatage converti en UTC, adresses source et destination, type d'événement normalisé, sévérité, identifiant d'agent, empreinte de déduplication et score ML borné dans l'intervalle $[0, 1]$. Le score ML est ainsi un signal optionnel, jamais une valeur libre. Les événements sont ensuite poussés dans une file Redis Streams \citep{redistreams} au travers du contrat \texttt{EventQueue}. \texttt{RedisStreamQueue.push()} utilise un pipeline transactionnel et un \texttt{XADD} avec \texttt{MAXLEN} approximatif pour borner la mémoire ; \texttt{read()} emploie \texttt{XREADGROUP} avec le groupe configuré ; \texttt{ack()} n'est appelé qu'après persistance effective. \texttt{claim\_pending()} s'appuie sur \texttt{XAUTOCLAIM} pour reprendre les messages laissés en attente par un consommateur mort, et \texttt{push\_to\_dlq()} isole les messages définitivement inprocessables. \texttt{InMemoryQueue} offre la même interface pour les tests, ce qui rend le worker vérifiable sans serveur Redis.
+
+Le worker \texttt{collector/worker.py} ajoute deux mécanismes de robustesse. Un circuit breaker passe de \texttt{closed} à \texttt{open} après cinq échecs consécutifs de persistance, tente une reprise en \texttt{half\_open} après 30~s, et achemine directement les messages vers le DLQ tant qu'il est ouvert. Un compteur par identifiant de message autorise trois tentatives avant mise en lettre mortale, ce qui évite la boucle infinie sur un message empoisonné. La persistance SQL repose sur \texttt{ON CONFLICT DO NOTHING} avec la clé \texttt{(agent\_id, fingerprint, timestamp)} : l'au-moins-une-fois de la file devient une idempotence effective en base. Le modèle relationnel compte 13 tables, avec une hypertable \texttt{events} \citep{jensen2017} et deux tables d'audit \texttt{actions} et \texttt{incident\_transitions}. Les compteurs HTTP et de pipeline sont exposés au format Prometheus \citep{prometheus} sous \texttt{/metrics}.
+
+\subsection{Surface HTTP exposée}
+
+Le \cref{tab:endpoints} regroupe les routes par famille. Il ne s'agit pas d'une simple liste : chaque famille est associée à une frontière de confiance et à un niveau de preuve. Les routes de lecture sont protégées par \texttt{verify\_api\_key}, les routes mutatrices ajoutent \texttt{verify\_csrf} pour les sessions par cookie et \texttt{require\_role()} pour les opérations sensibles. Le \texttt{/metrics} n'est pas authentifié dans l'instance active, ce qui reste un risque résiduel (F-20).
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Familles d'endpoints de l'API SOC et de l'agent, avec protection et niveau de preuve.}
+\label{tab:endpoints}
+\begin{tabularx}{\linewidth}{@{}p{2.0cm}p{4.1cm}p{3.0cm}X@{}}
+\toprule
+Famille & Routes principales & Protection & Preuve / statut \\
+\midrule
+Collecte & \texttt{POST /events}, \texttt{/events/batch}, \texttt{/events/idps} & \texttt{X-API-Key}, validation Pydantic, statut 202 & \emph{Code + test}~: lot partiellement rejeté sans perte du reste ; cible syslog \emph{non prouvée} \\
+Authentification & \texttt{POST /auth/login} & Cookie \texttt{soc\_api\_key} \texttt{HttpOnly}, \texttt{SameSite=lax}, \texttt{Secure} en production, cookie CSRF & \emph{Code + test}~: rôle dérivé serveur ; court-circuit \texttt{AUTH\_DISABLED} (F-01) \\
+Incidents & \texttt{GET/POST /incidents}, \texttt{PATCH/DELETE /incidents/\{id\}}, \texttt{POST /incidents/\{id\}/transition} & Clé ou cookie, CSRF sur mutation, RBAC & \emph{Code + test}~: refus HTTP 409 sur transition invalide \\
+Alertes & \texttt{GET /alerts}, \texttt{PATCH /alerts/\{id\}}, \texttt{POST /alerts/\{id\}/feedback} & Lecture authentifiée, écriture CSRF + rôle & \emph{Code + test}~: persistance des retours analystes \\
+Blocage & \texttt{GET /blocked}, \texttt{POST /block}, \texttt{GET /block/pending}, \texttt{POST /block/\{id\}/approve}, \texttt{/reject} & Gate d'approbation, garde-fou \texttt{is\_blockable\_ip()}, audit & \emph{Code + test}~: \texttt{pending} sans approbation ; TTL agent \emph{non appliqué} (F-14) \\
+Statistiques & \texttt{GET /stats/*} (vue d'ensemble, segments, capteurs, timeline, MTTR, couverture MITRE, risque) & Clé ou cookie & \emph{Code + test}~: agrégats SQL ; interprétation en cible \emph{non prouvée} \\
+Indicateur & \texttt{GET /threat/indicator}, \texttt{/threat/vectors}, \texttt{/threat/catalog} & Clé ou cookie, paramètre \texttt{hours} borné & \emph{Code + test}~: formule pure ; recette locale décrite en \cref{sec:indicateur} \\
+Règles et playbooks & \texttt{GET/PUT/DELETE /rules/\{id\}}, \texttt{POST /rules/reload}, \texttt{GET/POST /playbooks}, \texttt{POST /playbooks/\{id\}/run} & Rôle d'écriture, rechargement à chaud, audit & \emph{Code + test}~: 10 règles et 10 playbooks \texttt{YAML} chargés \\
+ML et mode & \texttt{GET /mode}, \texttt{POST /mode/switch}, \texttt{POST /ml/train}, \texttt{POST /ml/upload-dataset}, \texttt{GET /ml/status} & Rôle d'écriture, garde-fou d'approbation au réentraînement & \emph{Code + test}~: état de formation exposé ; métriques issues du jeu de données \\
+Santé & \texttt{GET /health}, \texttt{/health/detailed}, \texttt{/health/worker}, \texttt{/readyz}, \texttt{/metrics} & \texttt{/metrics} non authentifié (F-20) & \emph{Code}~: sondes et compteurs ; disponibilité cible \emph{non prouvée} \\
+Agent & \texttt{POST :9100/block}, \texttt{DELETE :9100/block/\{ip\}}, \texttt{GET :9100/blocked}, \texttt{GET :9100/health} & HTTPS local, \texttt{X-API-Key}, garde-fou IP & \emph{Code}~: écoute par défaut sur boucle ; effet pare-feu \emph{à prouver en cible} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Corrélation, incidents et SOAR}
+
+\subsection{Moteur de corrélation déterministe}
+
+Le moteur \texttt{CorrelationEngine} est une fonction pure du point de vue des entrées et sorties : il reçoit un événement normalisé sous forme de dictionnaire et retourne une liste d'\texttt{FiredAlert}. Son état est délégué à un \texttt{StateBackend}, ce qui permet deux modes sans modifier la logique. \texttt{MemoryStateBackend} conserve les buckets et les états de séquence dans des dictionnaires et convient au développement et aux tests ; \texttt{RedisStateBackend} utilise des ensembles ordonnés pour les fenêtres \texttt{frequency} et des chaînes JSON pour les séquences, sous le préfixe \texttt{soc:corr:}, afin que plusieurs workers partagent le même état. Sans backend partagé, deux workers ne verraient chacun qu'une fraction du trafic et n'atteindraient jamais le seuil.
+
+Les règles sont décrites par les modèles Pydantic \texttt{Rule} et \texttt{RuleMatch} de \texttt{soc\_platform/config/models.py}. Le jeu d'opérateurs est volontairement fermé : \texttt{eq}, \texttt{neq}, \texttt{in}, \texttt{not\_in}, \texttt{contains}, \texttt{regex}, \texttt{gt}, \texttt{lt}, \texttt{gte}, \texttt{lte}. Les alias \texttt{src\_ip}, \texttt{dst\_ip}, \texttt{ts} et \texttt{user} sont résolus vers les champs canoniques, ce qui évite de dupliquer les règles héritées de l'IDPS. Une expression régulière dont le patron dépasse 200~caractères est refusée, et une expression invalide est traitée comme non correspondante, afin de prévenir un \texttt{backtracking} catastrophique. Les comparaisons numériques excluent les booléens, qui sont des entiers en Python et fausseraient un test du type \texttt{true gte 0{,}8}. Une règle \texttt{frequency} compte les événements satisfaisant toutes les conditions dans une fenêtre glissante par groupe ; une règle \texttt{sequence} exige que les étapes numérotées par \texttt{order} surviennent dans l'ordre et dans la fenêtre globale. Après tir, le bucket est vidé, ce qui produit une alerte par salve et non un tir à chaque paquet suivant.
+
+Le \cref{tab:regles} énumère les dix fichiers \texttt{YAML} effectivement chargés. Les techniques MITRE sont projetées vers les phases simplifiées du cahier par une table réduite, où seule \texttt{T1110} est associée à l'exploitation \citep{mitreattack}. Cette réduction est un choix de traçabilité, pas une couverture exhaustive : la couverture mesurée de 25~\% (5 techniques sur 20) est documentée comme une lacune.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Règles de corrélation \texttt{YAML} chargées au 27/11/2026 ; \texttt{RULES\_CATALOG.md} n'est pas la source de vérité.}
+\label{tab:regles}
+\begin{tabularx}{\linewidth}{@{}p{2.5cm}p{1.8cm}p{2.0cm}p{1.6cm}p{2.2cm}X@{}}
+\toprule
+Règle & Type & Fenêtre / seuil & Sévérité & MITRE & Playbook associé \\
+\midrule
+\texttt{syn\_flood} & \texttt{frequency} & 10~s / 100 & High & T1499 & \texttt{block\_syn\_flood} \\
+\texttt{udp\_flood} & \texttt{frequency} & 5~s / 100 & High & T1499 & \texttt{block\_udp\_flood} \\
+\texttt{port\_scan} & \texttt{frequency} & 10~s / 10 & Medium & T1046 & \texttt{block\_port\_scan} \\
+\texttt{arp\_spoofing} & \texttt{frequency} & 10~s / 2 & Critical & T1557 & \texttt{block\_arp\_spoofing} \\
+\texttt{dns\_exfiltration} & \texttt{frequency} & 60~s / 100 & High & T1048.003 & \texttt{block\_dns\_exfiltration} \\
+\texttt{dns\_tunneling} & \texttt{frequency} & 60~s / 50 & Critical & T1071.004 & \texttt{block\_dns\_tunneling} \\
+\texttt{c2\_beaconing} & \texttt{frequency} & 300~s / 1 & High & T1071, T1104 & \texttt{analyze\_c2\_beaconing} \\
+\texttt{ml\_anomaly} & \texttt{frequency} & 300~s / 1 & Medium & T1589 & \texttt{triage\_ml\_anomaly} \\
+\texttt{ssh\_bruteforce} & \texttt{frequency} & 60~s / 10 & High & T1110 & \texttt{block\_ssh\_bruteforce} \\
+\texttt{apt\_data\_exfil} & \texttt{sequence} & 1\,800~s / 3 étapes & Critical & T1046, T1499, T1557 & \texttt{block\_apt\_chain} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+La comparaison entre le \cref{tab:detecteurs} et le \cref{tab:regles} met en évidence une désynchronisation réelle des seuils (F-07, F-21) : l'agent compte 500 paquets UDP en 5~s quand la règle SOC en attend 100 sur la même fenêtre ; le SYN est détecté sur 5~s localement et corrélé sur 10~s centralement ; le tunnel DNS exige un sous-domaine long ou 16 requêtes \texttt{TXT} côté capteur, contre 50 événements \texttt{dns\_tunneling} côté SOC. Les règles \texttt{c2\_beaconing} et \texttt{ml\_anomaly} portent des métadonnées \texttt{fp\_rate} \texttt{medium} et \texttt{high} ; pour les huit autres, le modèle Pydantic fournit implicitement \texttt{version = "1.0"}, \texttt{owner = "soc-detection"}, \texttt{status = "stable"} et \texttt{fp\_rate = "low"}. L'absence de ces clés dans le \texttt{YAML} ne doit donc pas être lue comme une absence de métadonnées à l'exécution.
+
+\begin{lstlisting}[caption={Règle de corrélation \texttt{syn\_flood} et amorce du playbook associé (fichiers \texttt{YAML}).},label={cod:regle}]
+id: syn_flood
+name: "SYN Flood Detection"
+enabled: true
+severity: High
+type: frequency
+window_seconds: 10
+threshold: 100
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: syn_flood
+mitre:
+  - T1499
+playbook: block_syn_flood
+
+# soc_platform/config/playbooks/block_syn_flood.yaml
+id: block_syn_flood
+trigger: auto
+requires_approval: false
+steps:
+  - action: block_ip
+    params:
+      ttl_seconds: 3600
+      reason: "SYN Flood detecte (regle syn_flood)"
+  - action: set_status
+    params: {status: TRIAGED}
+\end{lstlisting}
+
+\subsection{Pipeline, incidents et cycle de vie}
+
+La classe \texttt{Pipeline} relie les couches dans un ordre déterministe : persistance des événements, normalisation du libellé d'attaque via \texttt{normalize\_event\_type()}, corrélation, puis répartition de chaque alerte. Le seuil minimal de création d'incident vaut \texttt{High} par défaut : une alerte \texttt{Medium} est bien persistée dans \texttt{alerts} et comptée dans les métriques, mais elle n'ouvre pas d'incident et ne déclenche pas le SOAR. Pour chaque alerte qualifiante, le pipeline crée l'incident, persiste l'alerte avec la technique MITRE historique et la liste complète, enrichit les observables si le service TI est présent, puis appelle \texttt{SoarRunner}. Les dépendances \texttt{persist}, \texttt{incident\_sink}, \texttt{soar} et \texttt{enrichment} sont injectées, ce qui rend la chaîne testable sans base ni file.
+
+Le cycle de vie des incidents est un graphe explicite : \texttt{NEW $\to$ TRIAGED $\to$ INVESTIGATING $\to$ CONTAINED $\to$ RESOLVED $\to$ CLOSED}, avec \texttt{FALSE\_POSITIVE} accessible depuis tout état non terminal. \texttt{IncidentService.transition()} vérifie le graphe, refuse une transition invalide par \texttt{InvalidTransitionError}, met à jour \texttt{closed\_at} si nécessaire et insère une ligne dans \texttt{incident\_transitions}. La table est \emph{append-only} : l'historique n'est jamais réécrit, ce qui satisfait l'exigence de traçabilité (BNF04). La référence d'incident commence par \texttt{SOC-}, suivi de la date, de l'heure et d'un suffixe aléatoire ; \texttt{open\_incident()} est idempotente sur une même référence afin qu'un rejeu identique ne crée pas de doublon. Ce comportement est \emph{conforme au code} et \emph{prouvé par test} ; la procédure d'approbation par un analyste senior reste \emph{à rejouer en environnement cible}.
+
+\subsection{Playbooks et réponse}
+
+Le micro-moteur \texttt{soar/playbook.py} sépare la planification, pure, de l'exécution. \texttt{plan()} résout une alerte et un playbook en une liste de \texttt{StepPlan} : pour une action IP, il injecte l'adresse source et la raison, et fixe \texttt{human\_approved} selon le drapeau \texttt{requires\_approval} et l'approbation explicite transmise ; pour \texttt{set\_status}, il valide le statut ; pour \texttt{notify}, \texttt{webhook} et \texttt{misp\_push}, il marque le pas comme prêt. \texttt{SoarRunner} exécute chaque pas via un effecteur injecté et insère une ligne d'audit \texttt{actions} dont le champ \texttt{human\_approved} reflète la valeur réellement transmise, correction F-03. \texttt{BlockManager.block()} applique le garde-fou d'adresse, insère la ligne \texttt{blocked\_ips} avec une expiration, puis contacte l'agent uniquement si l'approbation humaine est présente ; sinon il renvoie \texttt{pending\_approval}. Le client d'agent est choisi à partir de l'identifiant porté par l'alerte, ce qui permet d'atteindre le capteur à l'origine de la détection.
+
+Le \cref{tab:playbooks} montre les dix playbooks. Quatre exigent une approbation humaine : exfiltration DNS, tunnel DNS, balisage C2 et anomalie ML. Deux ne bloquent jamais : \texttt{block\_dns\_tunneling} se limite à la transition et à la notification, et \texttt{triage\_ml\_anomaly} ne fait que notifier. Les TTL sont de 3\,600~s pour les blocages SYN, UDP, port scan et SSH, de 7\,200~s pour ARP et exfiltration DNS, et de 86\,400~s pour la chaîne APT. La réponse automatique suit ainsi une logique de proportionnalité, dans l'esprit des recommandations de détection et de réponse \citep{scarfone2007,nist80061}.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Playbooks \texttt{YAML} chargés, effets et porte d'approbation.}
+\label{tab:playbooks}
+\begin{tabularx}{\linewidth}{@{}p{3.1cm}p{3.3cm}p{1.7cm}p{1.9cm}X@{}}
+\toprule
+Playbook & Actions & TTL & Approbation & Preuve / effet \\
+\midrule
+\texttt{block\_syn\_flood} & \texttt{block\_ip}, 3 transitions, \texttt{notify} & 3\,600~s & Non & \emph{Code + test}~: blocage automatique audité \\
+\texttt{block\_udp\_flood} & \texttt{block\_ip}, 3 transitions, \texttt{notify} & 3\,600~s & Non & \emph{Code + test} \\
+\texttt{block\_port\_scan} & \texttt{block\_ip}, 3 transitions, \texttt{notify} & 3\,600~s & Non & \emph{Code + test}~: alerte \texttt{Medium} au capteur, \texttt{ask} local \\
+\texttt{block\_ssh\_bruteforce} & \texttt{block\_ip}, 3 transitions, \texttt{notify} & 3\,600~s & Non & \emph{Code + test} \\
+\texttt{block\_arp\_spoofing} & \texttt{block\_ip}, 3 transitions, \texttt{notify} & 7\,200~s & Non & \emph{Code + test} \\
+\texttt{block\_dns\_exfiltration} & \texttt{block\_ip}, 3 transitions, \texttt{notify} & 7\,200~s & Oui & \emph{Code + test}~: \texttt{pending} sans approbation \\
+\texttt{block\_apt\_chain} & \texttt{block\_ip}, 3 transitions, \texttt{notify} & 86\,400~s & Non & \emph{Code + test}~: séquence en 3 étapes \\
+\texttt{block\_dns\_tunneling} & 2 transitions, \texttt{notify} & Aucun & Oui & \emph{Code + test}~: aucun blocage malgré le nom \\
+\texttt{analyze\_c2\_beaconing} & 2 transitions, \texttt{notify} & Aucun & Oui & \emph{Code + test}~: analyse humaine \\
+\texttt{triage\_ml\_anomaly} & \texttt{notify} & Aucun & Oui & \emph{Code + test}~: aucun blocage automatique \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Apprentissage automatique et intégrité des modèles}
+\label{sec:ml}
+
+\subsection{Ensemble hybride et vecteur de caractéristiques}
+
+\texttt{MLEnsemble} combine un RandomForest supervisé, calibré par régression isotonique, et un Isolation Forest non supervisé \citep{breiman2001,liu2008}. La famille des méthodes d'apprentissage appliquées à la détection d'intrusions est fertile mais expose à des pièges de généralisation et d'interprétation, comme la littérature le souligne \citep{sommer2010,moustafa2015}. Le vecteur d'entrée compte exactement 15 colonnes, dans l'ordre imposé par \texttt{ENSEMBLE\_FEATURES} : \texttt{packet\_rate}, \texttt{unique\_ports}, \texttt{syn\_count}, \texttt{udp\_count}, \texttt{packet\_size\_avg}, \texttt{unique\_dst\_ips}, \texttt{connection\_duration}, \texttt{tcp\_flags\_variety}, \texttt{payload\_size\_avg}, \texttt{bytes\_in\_out\_ratio}, \texttt{unique\_dst\_ports\_per\_conn}, \texttt{icmp\_count}, \texttt{src\_port\_variety}, \texttt{time\_between\_packets} et \texttt{hour\_of\_day}. Le nom \texttt{unique\_dst\_ips} désigne un nombre de destinations distinctes, et non une adresse. \texttt{\_extract\_ml\_features()} agrège une fenêtre de 5~s et des états persistants par flux 5-tuple. Un correctif important a porté sur l'ordre : \texttt{icmp\_count} était historiquement en position 4 alors que le modèle l'attendait en position 11, ce qui produisait des prédictions fausses sans erreur apparente. Le vecteur est donc un contrat d'interface au même titre que le schéma d'événement.
+
+La probabilité finale est une combinaison pondérée :
+\[
+c = 0{,}7\,p_{\mathrm{RF}} + 0{,}3\,s_{\mathrm{IF}},
+\qquad
+s_{\mathrm{IF}} = \frac{1}{1 + \exp(3\,r_{\mathrm{IF}})},
+\]
+où $p_{\mathrm{RF}}$ est la probabilité calibrée de la classe attaque et $r_{\mathrm{IF}}$ le score brut de \texttt{decision\_function()} de l'Isolation Forest, plus faible lorsque l'échantillon est anormal. La classe prédite vaut 1 lorsque $c \geq 0{,}75$. En dessous du seuil, \texttt{\_check\_ml\_anomaly()} ne produit pas d'alerte mais consigne un état \texttt{incertain} et expose quand même le score. L'extrait suivant montre le chemin de prédiction et le bornage du score.
+
+\begin{lstlisting}[caption={Combinaison des deux modèles et décision seuillée (extrait de \texttt{agent/ml\_ensemble.py}).},label={cod:ml}]
+def predict_with_confidence(self, features):
+    if not self.is_trained:
+        return (0, 0.0)
+    if len(features) != len(self.features):
+        return (0, 0.0)
+    data = np.array([features], dtype=float).reshape(1, -1)
+    rf_proba = 0.0
+    if getattr(self, "rf_onnx_session", None) is not None:
+        probs = predict_onnx_proba(self.rf_onnx_session, data)
+        if probs is not None and len(probs) > 1:
+            rf_proba = float(probs[1])
+    elif self.rf_calibrated is not None:
+        rf_proba = float(self.rf_calibrated.predict_proba(data)[0][1])
+    raw_score = None
+    if getattr(self, "iso_onnx_session", None) is not None:
+        raw_score = predict_onnx_score(self.iso_onnx_session, data)
+    elif self.iso_model is not None:
+        raw_score = float(self.iso_model.decision_function(data)[0])
+    iso_score = (1.0 / (1.0 + math.exp(raw_score * 3))
+                 if raw_score is not None else 0.0)
+    confidence = max(0.0, min(1.0,
+                    self.rf_weight * rf_proba + self.iso_weight * iso_score))
+    return (1 if confidence >= self.confidence_threshold else 0, confidence)
+\end{lstlisting}
+
+\subsection{Chaîne d'inférence, intégrité et dérive}
+
+La \cref{fig:pipeline-ml} situe les artefacts et les contrôles autour de l'inférence. Le chargement privilégie les sessions ONNX \citep{onnx} lorsque les deux fichiers \texttt{ml\_ensemble\_rf.onnx} et \texttt{ml\_ensemble\_iso.onnx} sont présents. Chaque artefact doit alors être accompagné d'une empreinte HMAC-SHA-256, lue depuis un fichier \texttt{.sha256} ou depuis une variable d'environnement ; une empreinte absente ou invalide fait échouer le chargement et met \texttt{is\_trained} à faux. L'ordre des colonnes est lui aussi signé dans \texttt{ml\_ensemble\_features.json}, afin qu'un décalage silencieux entre entraînement et inférence soit détecté. Le fichier \texttt{.pkl} n'est conservé que pour construire l'explainer SHAP, et uniquement si sa signature est valide : il ne sert jamais de chemin de prédiction lorsque ONNX est disponible. Cette séparation entre exécution et explication est un choix de sécurité autant que de performance.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  scale=0.88,transform shape,font=\scriptsize,
+  arr/.style={-{Stealth[length=2mm]},semithick,black!65},
+  box/.style={draw=black!55,rounded corners,align=center,inner sep=4pt},
+  inp/.style={box,fill=blue!7,minimum width=3.2cm,minimum height=0.62cm},
+  core/.style={box,fill=orange!8,minimum width=3.2cm,minimum height=0.62cm},
+  outbox/.style={box,fill=red!8,minimum width=3.2cm,minimum height=0.62cm},
+  note/.style={font=\tiny,black!70,align=center}
+]
+\node[inp] (win) at (0,5.4) {Fenêtre de trafic 5~s\\états de flux et compteurs};
+\node[core] (feat) at (0,4.1) {15 caractéristiques\\ordre signé};
+\node[core] (hmac) at (-3.4,2.8) {Empreintes HMAC\\artefacts ONNX};
+\node[core] (rf) at (0,2.8) {RandomForest calibré\\$p_{\mathrm{RF}}$};
+\node[core] (iso) at (3.4,2.8) {Isolation Forest\\$s_{\mathrm{IF}}$};
+\node[core] (fuse) at (0,1.4) {$c = 0{,}7\,p_{\mathrm{RF}} + 0{,}3\,s_{\mathrm{IF}}$};
+\node[outbox] (thr) at (-2.6,0.1) {Seuil $0{,}75$\\alerte ou \texttt{incertain}};
+\node[outbox] (cache) at (0,0.1) {Cache score 10~s\\SHAP si alerte};
+\node[outbox] (drift) at (2.6,0.1) {Dérive PSI / KS\\toutes les 300~s};
+\node[box,fill=gray!10] (soc) at (0,-1.2) {Colonne \texttt{ml\_score}\\et explication vers le SOC};
+\draw[arr] (win.south) -- (feat.north);
+\draw[arr] (feat.south west) .. controls (-2.0,3.8) .. (hmac.north east);
+\draw[arr] (hmac.south east) .. controls (-2.0,2.2) .. (fuse.north west);
+\draw[arr] (feat.south) -- (rf.north);
+\draw[arr] (feat.south east) .. controls (2.0,3.8) .. (iso.north);
+\draw[arr] (rf.south) -- (fuse.north);
+\draw[arr] (iso.south) -- (fuse.north);
+\draw[arr] (fuse.south west) -- (thr.north);
+\draw[arr] (fuse.south) -- (cache.north);
+\draw[arr] (fuse.south east) -- (drift.north);
+\draw[arr] (thr.south) .. controls (-1.4,-0.8) .. (soc.north west);
+\draw[arr] (cache.south) -- (soc.north);
+\draw[arr] (drift.south) .. controls (1.4,-0.8) .. (soc.north east);
+\node[note,below=3pt] at (soc.south) {mesures locales ; comportement en environnement cible non prouvé};
+\end{tikzpicture}
+\caption{Pipeline d'inférence : intégrité des artefacts, ensemble pondéré, cache d'affichage, explication et surveillance de dérive.}
+\label{fig:pipeline-ml}
+\end{figure}
+
+Le coût d'une inférence complète est d'environ $114~ms$, ce qui justifie le cache de score de 10~s exposé dans la colonne \texttt{Score ML} du SOC même lorsqu'une règle signature déclenche l'alerte. Ce cache ne court-circuite jamais l'évaluation d'alerte ML complète, qui est relancée chaque seconde par source. Les explications SHAP ne sont calculées que pour une alerte confirmée, avec les seules contributions positives poussant vers la classe attaque, puis insérées dans le journal JSON structuré. Cette économie est \emph{conforme au code}.
+
+La surveillance de dérive \texttt{FeatureDriftMonitor} compare la fenêtre courante à une référence JSON produite à l'entraînement. La fenêtre est bornée à 1\,000 échantillons, avec un minimum de 100 pour déclencher un contrôle et un intervalle de 300~s. Le PSI est calculé sur les bins de la référence avec un seuil de 0,2 ; un test de Kolmogorov--Smirnov est appliqué par caractéristique avec un seuil $p = 0{,}05$ corrigé par Bonferroni, donc divisé par 15. Le réentraînement continu est autorisé en développement mais bloqué en production sans approbation explicite matérialisée par la variable \texttt{ML\_RETRAINING\_APPROVED}. Les échantillons d'alertes ML sont enregistrés dans la base pour alimenter cette voie, sans modifier automatiquement les artefacts signés. Le comportement du moniteur est \emph{conforme au code} et couvert par des tests ; la stabilité de la distribution sur le trafic live reste \emph{à prouver en cible} (F-17, F-23).
+
+\subsection{Résultats du jeu d'apprentissage}
+
+Le rapport \texttt{RAPPORT\_ML\_IDPS.html} documente un entraînement sur 2\,000 échantillons équilibrés issus d'UNSW-NB15 \citep{moustafa2015}. Les valeurs reportées sont une exactitude de $0{,}8725$, une précision de $0{,}8984$, un rappel de $0{,}8725$, un F1 de $0{,}8704$ et une durée de $122{,}37~s$. Ces chiffres sont \emph{mesurés sur le jeu de données}, pas \emph{prouvés en environnement cible} : ils attestent que la chaîne d'entraînement produit un modèle utilisable et que les métriques sont cohérentes entre elles, mais ils ne valident ni la détection sur le trafic live ni la généralisation hors distribution. Le \cref{chap:validation} reprend ces valeurs dans le dispositif expérimental complet ; le présent chapitre s'en tient à l'implémentation qui les rend calculables.
+
+\section{Indicateur de menace explicable}
+\label{sec:indicateur}
+
+\subsection{Formule v1 et propriété d'explicabilité}
+
+L'indicateur de menace est calculé par \texttt{soc\_platform/threat/indicator.py}, module volontairement pur : aucune entrée/sortie, aucune dépendance, aucun nouveau modèle opaque. Six signaux déjà présents dans la plateforme sont normalisés dans $[0, 1]$ puis pondérés. Le \texttt{FACTOR\_SPECS} fixe les poids : pression de sévérité 0,30, verdicts threat intelligence 0,20, score de détection IA 0,15, actifs critiques 0,15, mouvement latéral 0,10, étendue des techniques MITRE 0,10. La contribution d'un facteur vaut \texttt{poids $\times$ 100 $\times$ valeur effective}, arrondie à une décimale. Un signal absent reçoit une valeur de repli neutre de 0,5 pour TI et ML, et de 0 pour les signaux d'absence de pression ; il fait baisser la confiance et génère un avertissement explicite. Un verdict TI absent n'est donc jamais interprété comme « sûr ».
+
+La confiance vaut la somme des poids disponibles divisée par la somme des poids totaux ; en dessous de 0,75, un avertissement signale un score à interpréter avec prudence. La tendance est l'écart avec la fenêtre précédente, borné à $\pm 10$ points. Le bornage est absorbé par un facteur \texttt{trend} ajouté à la liste des contributions, de sorte que la somme des contributions est toujours égale au score, y compris aux bornes 0 et 100. Les niveaux sont \texttt{Faible} sous 25, \texttt{Modéré} de 25 à 50, \texttt{Élevé} de 50 à 75 et \texttt{Critique} à partir de 75. La \cref{fig:indicateur} montre ce flux et la place des avertissements.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  scale=0.90,transform shape,font=\scriptsize,
+  arr/.style={-{Stealth[length=2mm]},semithick,black!65},
+  box/.style={draw=black!55,rounded corners,align=center,inner sep=4pt},
+  sig/.style={box,fill=blue!7,minimum width=3.0cm,minimum height=0.58cm},
+  cal/.style={box,fill=orange!8,minimum width=3.3cm,minimum height=0.58cm},
+  outbox/.style={box,fill=red!8,minimum width=3.3cm,minimum height=0.58cm},
+  note/.style={font=\tiny,black!70,align=center}
+]
+\node[sig] (s1) at (-3.8,4.6) {Sévérité 0,30\\TI 0,20};
+\node[sig] (s2) at (0,4.6) {ML 0,15\\Actifs 0,15};
+\node[sig] (s3) at (3.8,4.6) {Latéral 0,10\\MITRE 0,10};
+\node[cal] (norm) at (0,3.3) {Normalisation $[0,1]$\\repli 0,5 ou 0 si absent};
+\node[cal] (contrib) at (-2.4,1.9) {Contributions\\poids $\times$ 100 $\times$ valeur};
+\node[cal] (trend) at (2.4,1.9) {Tendance bornée\\à $\pm 10$ points};
+\node[outbox] (score) at (0,0.6) {Score 0--100\\niveau et tendance};
+\node[outbox] (conf) at (-2.8,-0.7) {Confiance = poids disponibles / total};
+\node[outbox] (warn) at (2.8,-0.7) {Avertissements\\signaux absents};
+\node[note,below=3pt] at (score.south) {somme des contributions = score};
+\draw[arr] (s1.south) .. controls (-2.6,3.9) .. (norm.north west);
+\draw[arr] (s2.south) -- (norm.north);
+\draw[arr] (s3.south) .. controls (2.6,3.9) .. (norm.north east);
+\draw[arr] (norm.south west) -- (contrib.north);
+\draw[arr] (norm.south east) -- (trend.north);
+\draw[arr] (contrib.south) .. controls (-1.4,1.2) .. (score.north west);
+\draw[arr] (trend.south) .. controls (1.4,1.2) .. (score.north east);
+\draw[arr] (score.south west) -- (conf.north east);
+\draw[arr] (score.south east) -- (warn.north west);
+\end{tikzpicture}
+\caption{Calcul de l'indicateur de menace : six facteurs, tendance absorbée par une contribution, confiance et avertissements.}
+\label{fig:indicateur}
+\end{figure}
+
+L'extrait suivant donne le noyau de la formule. Il est \emph{conforme au code} et couvert par des tests unitaires qui vérifient notamment l'égalité entre la somme des contributions et le score, le plafonnement de la tendance et le repli des signaux absents.
+
+\begin{lstlisting}[caption={Noyau de l'indicateur de menace (extrait de \texttt{soc\_platform/threat/indicator.py}).},label={cod:indicateur}]
+for key, label, weight, fallback in FACTOR_SPECS:
+    raw = signals.get(key)
+    available = raw is not None
+    if available:
+        available_weight += weight
+    else:
+        warnings.append(f"Signal indisponible : {label.lower()}.")
+    effective = _unit(raw) if available else fallback
+    factors.append({"key": key, "weight": weight,
+                    "value": round(effective, 4) if available else None,
+                    "available": available,
+                    "contribution": round(weight * 100.0 * effective, 1)})
+base = sum(factor["contribution"] for factor in factors)
+trend = 0.0 if previous_score is None else round(
+    max(-TREND_LIMIT, min(TREND_LIMIT, base - _score(previous_score))), 1)
+score = round(max(0.0, min(100.0, base + trend)), 1)
+factors.append({"key": "trend", "weight": 0.0,
+                "contribution": round(score - base, 1)})
+confidence = round(available_weight /
+                   sum(w for _, _, w, _ in FACTOR_SPECS), 2)
+\end{lstlisting}
+
+\subsection{Recette locale et limites d'interprétation}
+
+La recette consignée le 27/11/2026 sur les données de l'instance de démonstration donne un score de $51{,}6/100$, niveau \texttt{Élevé}, avec une confiance de $0{,}85$. La somme des contributions affichées redonne le score, la tendance est de $+3{,}5$ points et la latence médiane du \texttt{store} est de $82~ms$ sur cinq appels. Le signal ML est absent et fait l'objet d'un avertissement explicite ; la couverture MITRE relevée est de $25~\%$ (5 techniques sur 20), ce qui est documenté comme une lacune de couverture et non comme un résultat positif. Le code \texttt{GET /threat/indicator} accepte \texttt{hours} entre 1 et 720 et un filtre \texttt{agent\_id}, et refuse de calculer une tendance lorsque la fenêtre précédente ne contient aucune alerte.
+
+Ces valeurs sont \emph{mesurées localement} et \emph{prouvées par test} pour la partie calculatoire. Elles ne sont pas \emph{prouvées en environnement cible} : aucun trafic live pfSense n'a été instrumenté pour reproduire la recette, et la confiance de $0{,}85$ ne doit pas être confondue avec une probabilité de justesse de l'indicateur. L'interface présente d'ailleurs systématiquement la valeur numérique, le libellé de niveau, la tendance signée et la confiance, afin qu'aucune information ne soit transmise par la couleur seule.
+
+\section{Interface analyste}
+
+L'interface est une application \texttt{React} \citep{react} organisée autour de huit vues : \texttt{sensors}, \texttt{rules}, \texttt{events}, \texttt{traffic}, \texttt{simulation}, \texttt{socIndicators}, \texttt{networkTopology} et \texttt{threatIntelligence}. \texttt{App.jsx} conserve la vue active dans un état local, fournit le contexte \texttt{SOCFiltersProvider} à l'ensemble des vues et traduit le mode \texttt{realtime}/\texttt{simulation} en filtre \texttt{agent\_id} transmis à la couche API. Le rafraîchissement sans rechargement de page est obtenu en changeant la clé du fournisseur de filtres, ce qui remonte les vues et relance leurs requêtes. La palette de commandes s'ouvre par \texttt{Ctrl+K} ou \texttt{Cmd+K}, se ferme par \texttt{Escape} et permet la navigation ainsi que la réinitialisation de la vue.
+
+Les graphiques reposent sur \texttt{Chart.js} via \texttt{react-chartjs-2} \citep{chartjs}, avec des composants \texttt{Doughnut}, \texttt{Bar} et \texttt{Line}. L'animation est désactivée au chargement afin que la lecture de données prime sur l'effet visuel, et les requêtes de préférence \texttt{prefers-reduced-motion} sont respectées par la feuille de style. Chaque vue expose trois états distincts : chargement avec \texttt{role="status"}, erreur avec \texttt{role="alert"}, et absence de données avec un message explicite. Les cartes de l'indicateur et de la topologie reprennent la même convention, tandis que le bandeau d'état de santé de \texttt{Layout.jsx} utilise \texttt{aria-live="polite"}. Le thème sombre s'appuie sur des variables CSS et des fonds translucides, avec des couleurs de sévérité identiques à celles des graphiques et des tableaux. Le \texttt{drill-down} depuis un vecteur de menace préremplit le filtre de type de la vue \texttt{Events} en conservant le segment courant. Toutes ces propriétés sont \emph{conformes au code} et couvertes par 36 tests frontend ; l'usage réel derrière un hôte distant reste \emph{non prouvé} (F-28), car les origines autorisées par le CORS sont codées sur \texttt{localhost}.
+
+Une divergence de sécurité doit être signalée sans ambiguïté. Le backend implémente \texttt{POST /auth/login} avec un cookie \texttt{soc\_api\_key} \texttt{HttpOnly}, \texttt{SameSite=lax} et \texttt{Secure} en production, un cookie CSRF en double-submit, une dérivation serveur du rôle et une comparaison des clés en temps constant. Le fichier \texttt{frontend/src/App.jsx} fixe toutefois \texttt{authenticated = true} et court-circuite l'écran de connexion : le mode de développement \texttt{AUTH\_DISABLED} est donc actif côté interface, quelles que soient les protections disponibles côté serveur. Ce constat est \emph{conforme au code} et correspond à l'état ouvert F-01 ; il ne doit pas être décrit comme une authentification effective. Le rapport d'architecture \S~13 est ici doublement dépassé : le tableau de bord existe et les opérations CRUD sont exposées, mais la session navigateur n'est pas vérifiée dans la configuration active.
+
+\section{Déploiement et intégration continue}
+
+\subsection{Image multi-cible et orchestration}
+
+Le \texttt{docker/Dockerfile} construit une image commune \texttt{python:3.12-slim} déclinée en deux cibles \citep{docker}. La cible \texttt{agent} installe les dépendances de capture, copie \texttt{agent/}, \texttt{scripts/} et \texttt{data/}, et s'exécute en \texttt{root} parce que la capture et \texttt{iptables} requièrent des privilèges réseau ; la cible \texttt{soc} installe les dépendances serveur, copie \texttt{soc\_platform/} et \texttt{agent/}, puis s'exécute avec l'utilisateur non privilégié \texttt{socapp}. Le commentaire d'en-tête annonce une cible \texttt{soc} « sans Scapy », mais la recette copie malgré tout \texttt{agent/} : \texttt{POST /ml/train} importe \texttt{MLEnsemble} et \texttt{MLModel} depuis le SOC. La divergence est documentée dans le Dockerfile et doit être lue comme une dépendance assumée, non comme une capture réseau activée dans le SOC. Le choix de Python 3.12 plutôt que 3.13 est documenté dans le fichier : \texttt{requirements-agent.lock.txt} exige \texttt{numpy>=2}, dont les roues ne sont pas disponibles pour \texttt{cp313}. Une passe de durcissement a retiré la publication des ports 5432 et 6379, imposé \texttt{requirepass} à Redis, ajouté les en-têtes de sécurité HTTP et prévu un utilisateur non \texttt{root} pour le SOC (F-02, F-03, F-13).
+
+Le \texttt{docker-compose.yml} déclare quatre réseaux -- \texttt{ingest}, \texttt{data}, \texttt{ui} et \texttt{soc} -- et les services \texttt{postgres} (TimescaleDB), \texttt{redis}, \texttt{soc-api}, \texttt{pcapgen} et trois agents. Ces agents ne sniffent pas une interface : ils rejouent le même fichier \texttt{demo\_traffic.pcap} avec des identifiants et des segments distincts, ce qui rend la corrélation multi-processus mais ne valide pas la capture live (F-12). Le service \texttt{dashboard} est commenté au profit de l'interface React lancée séparément. La correction F-02 n'est effective qu'après recréation des conteneurs ; les réseaux ne sont pas déclarés \texttt{internal: true} et \texttt{soc-api} appartient simultanément aux quatre réseaux, si bien que la segmentation reste logique plutôt que physique (F-29). Les contrôles d'accès et de cloisonnement recommandés par le CIS v8 \citep{cisv8} ne sont donc pas entièrement matérialisés dans l'instance active. Aucune valeur secrète n'est reproduite ici : les credentials sont fournis par l'environnement et contrôlés par le fichier d'exemple.
+
+\subsection{Intégration continue et niveaux de preuve}
+
+Le workflow \texttt{.github/workflows/ci.yml} comporte quatre emplois. \texttt{lint} exécute \texttt{ruff check} et \texttt{black --check}. \texttt{security} enchaîne \texttt{pip-audit} sur les deux fichiers verrouillés, \texttt{bandit -iii} sur \texttt{agent}, \texttt{soc\_platform} et \texttt{scripts}, Gitleaks sur l'historique et Trivy en analyse de système de fichiers avec échec sur les sévérités critiques et hautes. \texttt{tests} démarre des services PostgreSQL 16 et Redis 7 éphémères, applique \texttt{alembic upgrade head}, lance \texttt{pytest --cov-fail-under=80} puis un test de non-régression sur le rejeu \texttt{pcap}. \texttt{docker-build} construit les deux cibles \texttt{soc} et \texttt{agent} sans publication. Le contenu du workflow est \emph{conforme au code} ; sa réussite sur un branchement donné n'est pas affirmée ici en l'absence de journal d'exécution joint au dépôt.
+
+Les effectifs de tests doivent être énoncés avec la même précision : 413 fonctions \texttt{test\_*} sont déclarées dans le dépôt, jusqu'à 419 ont été exécutés selon les documents de validation, et 36 tests frontend sont recensés. L'écart entre déclarés et exécutés s'explique par le paramétrage et par les tests optionnels. Le constat F-27 est plus important encore : les 72 tests adversariaux annoncés comme \texttt{PASS} ont été menés sur des répliques et des recherches textuelles, non sur l'instance active. Ils ne prouvent donc pas la sécurité de cette instance, notamment pour le cookie \texttt{Secure}, la protection CSRF et la fuite de détails d'exception. Les présenter comme une certification serait une falsification du niveau de preuve.
+
+Le protocole de validation en environnement cible reste à exécuter : recréer les conteneurs après les correctifs Compose, déployer l'agent sur la machine virtuelle avec les capacités réseau minimales, injecter un flux syslog depuis pfSense vers le port 514, vérifier l'effet des règles \texttt{iptables} sur des adresses de laboratoire, puis rejouer les sept scénarios annotés sur trois agents en comparant les incidents obtenus au \texttt{ground\_truth.json}. Tant que ces étapes ne sont pas réalisées, le chapitre décrit une chaîne \emph{implémentée et testée en local}, et non un système \emph{prouvé en production}.
+
+\section{Conclusion du chapitre}
+
+L'implémentation forme une chaîne continue et vérifiable de la capture à la restitution. Le capteur horodate le paquet, applique huit familles de détecteurs, arbitre la sévérité et décide localement ; le collecteur normalise quatre sources, file les événements dans Redis Streams et ne les acquitte qu'après stockage idempotent ; le moteur de corrélation applique dix règles déclaratives avec un état partageable ; la couche d'incidents et les dix playbooks transforment les alertes qualifiantes en actions auditées avec porte d'approbation ; l'ensemble ML et l'indicateur de menace ajoutent un signal probabiliste et une agrégation explicable ; l'interface React restitue le tout en huit vues accessibles. Les figures \cref{fig:pipeline-detection}, \cref{fig:pipeline-ml} et \cref{fig:indicateur} donnent les trois représentations structurales de cette chaîne, et les tableaux \cref{tab:detecteurs}, \cref{tab:endpoints}, \cref{tab:regles} et \cref{tab:playbooks} en fixent les paramètres.
+
+Trois groupes de limites empêchent toute conclusion de type « système validé en production ». Le premier concerne la prévention et l'alignement des seuils : effet réel des règles pare-feu et TTL non appliqué (F-10, F-14, F-15), désynchronisation entre détecteurs et règles SOC (F-07, F-21). Le deuxième concerne l'apprentissage : intégrité des artefacts et dérive correctement implémentées, mais comportement en trafic live non démontré (F-17, F-23). Le troisième concerne la preuve elle-même : authentification court-circuitée côté interface (F-01), origines CORS locales (F-28), 72 tests adversariaux non probants pour l'instance active (F-27) et environnement VM/pfSense non exécuté. La nuance est essentielle : ce chapitre établit une implémentation dense, cohérente et largement testée, pas une garantie opérationnelle. Le \cref{chap:validation} mesurera ce qui peut l'être, et le \cref{chap:audit} explicitera les risques résiduels sans combler artificiellement cet écart.

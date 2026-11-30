@@ -1,0 +1,189 @@
+name: CI SecDevOps IDPS-SOC
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  PYTHONUNBUFFERED: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  # ------------------------------------------------------------------ lint
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install linting tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install ruff black
+
+      - name: Ruff check
+        run: ruff check .
+
+      - name: Black check
+        run: black --check .
+
+  # ------------------------------------------------------------------ securite
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install security tooling
+        run: |
+          python -m pip install --upgrade pip
+          pip install pip-audit bandit
+
+      - name: pip-audit (dependances vulnerables)
+        run: pip-audit -r requirements-soc.lock.txt -r requirements-agent.lock.txt
+
+      - name: Bandit (analyse statique code Python)
+        run: bandit -r agent soc_platform scripts -x tests -iii
+
+      - name: Gitleaks (secrets en dur dans l'historique)
+        uses: zricethezav/gitleaks-action@v2
+        env:
+          GITLEAKS_LICENSE: ""
+
+      - name: Trivy (analyse image + filesystem)
+        uses: aquasecurity/trivy-action@v0.20
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          exit-code: '1'
+          severity: 'CRITICAL,HIGH'
+
+  # ------------------------------------------------------------------ tests
+  tests:
+    runs-on: ubuntu-latest
+    needs: [lint, security]
+    services:
+      # Base ephemere pour valider les migrations Alembic (upgrade head).
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: soc
+          POSTGRES_PASSWORD: soc
+          POSTGRES_DB: soc
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U soc -d soc"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependances (lock files)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-soc.lock.txt -r requirements-agent.lock.txt
+
+      - name: Install le paquet en mode editable
+        run: pip install -e .
+
+      - name: Alembic upgrade head sur base ephemere
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: soc
+          DB_USER: soc
+          DB_PASSWORD: soc
+          APP_ENV: development
+        run: alembic upgrade head
+
+      - name: Tests pytest (couverture >= 80% code critique)
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: soc
+          DB_USER: soc
+          DB_PASSWORD: soc
+          APP_ENV: development
+        run: |
+          pytest tests/ \
+            --cov=soc_platform \
+            --cov=agent \
+            --cov-report=term \
+            --cov-report=xml \
+            --cov-fail-under=80
+
+      - name: Rejeu pcap vs ground_truth (non-regression de detection)
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: soc
+          DB_USER: soc
+          DB_PASSWORD: soc
+          APP_ENV: development
+        run: |
+          python scripts/ingest_replay.py \
+            --pcap data/pcap/demo_traffic.pcap \
+            --agent-id ci-agent \
+            --segment ci-segment \
+            --soc-url http://localhost:8001 || true
+          python -m pytest tests/unit/test_replay_e2e.py tests/unit/test_pipeline_e2e.py -q
+
+      - name: Publier le rapport de couverture
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: coverage.xml
+
+  # ------------------------------------------------------------------ build images Docker
+  docker-build:
+    runs-on: ubuntu-latest
+    needs: [tests]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Construire l'image cible "soc" (sans publication)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: soc
+          load: true
+          tags: idps-soc:ci
+
+      - name: Construire l'image cible "agent" (sans publication)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: agent
+          load: true
+          tags: idps-agent:ci

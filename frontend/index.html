@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- SECURITE (P1-5) : Content-Security-Policy restreinte.
+         Seuls les scripts/styles de l'origine même sont autorisés ;
+         pas d'inline eval, pas de données externes.
+         NOTE : frame-ancestors et X-Frame-Options sont envoyés par en-tête HTTP
+         depuis le backend (soc_platform/api/server.py), car ils sont ignorés
+         lorsqu'ils sont définis via une balise <meta>. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://localhost:8001; base-uri 'self';"
+    />
+    <!-- SECURITE (P1-5) : empêcher le MIME-sniffing -->
+    <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+    <title>IDPS / SOC — Console Analyste</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

@@ -1,0 +1,26 @@
+# Playbook SOAR : reponse automatique a un brute-force SSH (BF06).
+# Declenche par la regle ssh_bruteforce. Scenario de demonstration 1 (§6.1).
+id: block_ssh_bruteforce
+name: "Reponse brute-force SSH"
+description: "Bloque la source, marque l'incident contenu, notifie l'analyste."
+enabled: true
+trigger: auto
+requires_approval: false
+steps:
+  - action: block_ip
+    params:
+      ttl_seconds: 3600
+      reason: ssh_bruteforce
+  - action: set_status
+    params:
+      status: TRIAGED
+  - action: set_status
+    params:
+      status: INVESTIGATING
+  - action: set_status
+    params:
+      status: CONTAINED
+  - action: notify
+    params:
+      channel: dashboard
+      level: warning

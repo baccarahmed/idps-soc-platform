@@ -1,0 +1,21 @@
+# =============================================================================
+# Sauvegarde automatique TimescaleDB + Redis — SOC Platform
+# =============================================================================
+# Execution quotidienne a 02h00
+# Sauvegarde : pg_dump (PostgreSQL/TimescaleDB) + redis-cli --rdb (Redis)
+# Retention : 7 jours
+#
+# Installation :
+#   1. Copier ce fichier : sudo cp scripts/backup_cron /etc/cron.d/soc-backup
+#   2. Rendre executable : sudo chmod 0644 /etc/cron.d/soc-backup
+#   3. Verifier : sudo service cron reload
+#
+# Variables d'environnement requises (definies dans /etc/environment ou .env) :
+#   POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
+#   REDIS_HOST, REDIS_PORT
+#   BACKUP_DIR (defaut: /backups)
+#   BACKUP_RETENTION_DAYS (defaut: 7)
+# =============================================================================
+
+# Minute Heure Jour-du-mois Mois Jour-de-semaine Utilisateur Commande
+0 2 * * * root /app/scripts/backup_db.sh >> /var/log/soc-backup.log 2>&1

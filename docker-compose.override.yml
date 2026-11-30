@@ -1,0 +1,84 @@
+# =============================================================================
+# docker-compose.override.yml — SOC Platform
+#
+# Ajoute le dashboard Streamlit (soc_platform/dashboard/app.py) et un service
+# de sauvegarde periodique des volumes TimescaleDB + Redis.
+#
+# Usage :
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml up -d
+# =============================================================================
+
+name: soc
+
+services:
+  # ---------------------------------------------------------------- Dashboard Streamlit
+  # Interface analyste native Streamlit (remplace l'iframe HTML statique).
+  # Acces : http://localhost:8501
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: soc
+    restart: unless-stopped
+    command: streamlit run soc_platform/dashboard/app.py --server.port=8501 --server.address=0.0.0.0
+    environment:
+      SOC_API_URL: http://soc-api:8001
+      HOME: /home/socapp
+    ports:
+      - "8501:8501"
+    networks:
+      - ui
+      - soc
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run
+      - /home/socapp
+    depends_on:
+      soc-api:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------- Service de sauvegarde
+  # Exécute backup_db.sh quotidiennement (cron interne) pour sauvegarder
+  # les volumes pgdata et redisdata vers /backups (volume monté sur l'hôte).
+  backup:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: soc
+    restart: unless-stopped
+    command: >
+      sh -c "
+        crond -f -l 2 &
+        while true; do sleep 3600; done
+      "
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: soc
+      POSTGRES_DB: soc
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: "7"
+    volumes:
+      - ./scripts/backup_db.sh:/app/scripts/backup_db.sh:ro
+      - ./scripts/backup_cron:/etc/cron.d/soc-backup:ro
+      - pgdata:/var/lib/postgresql/data:ro
+      - redisdata:/data:ro
+      - soc-backups:/backups
+    networks:
+      - data
+      - soc
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+# ---------------------------------------------------------------------------
+# Volumes durables (extension du docker-compose.yml principal)
+# ---------------------------------------------------------------------------
+volumes:
+  soc-backups:
+    driver: local

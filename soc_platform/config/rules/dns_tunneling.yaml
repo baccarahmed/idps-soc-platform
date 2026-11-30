@@ -1,0 +1,28 @@
+# ---------------------------------------------------------------------------
+# Regle de correlation : tunneling DNS (Phase 4 D-4.1).
+# Scenario : un volume anormal de requetes DNS de type TXT ou vers des
+# sous-domaines tres longs depuis une meme source IP peut indiquer un tunnel
+# DNS (commande/controle ou exfiltration dissimulee, MITRE T1071.004 -
+# Application Layer Protocol - DNS).
+# ---------------------------------------------------------------------------
+id: dns_tunneling
+name: "Tunneling DNS"
+description: "Volume anormal de requetes DNS de type TXT ou NXDOMAIN depuis une meme source IP sur une fenetre glissante (tunnel DNS / C2 dissimule)."
+enabled: true
+severity: Critical
+type: frequency
+window_seconds: 60
+threshold: 50
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: dns_tunneling
+mitre:
+  - T1071.004
+playbook: block_dns_tunneling
+version: "1.0"
+owner: soc-detection
+status: experimental
+fp_rate: "medium"

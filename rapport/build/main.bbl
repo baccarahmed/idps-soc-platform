@@ -1,0 +1,147 @@
+\begin{thebibliography}{10}
+
+\bibitem{scarfone2007}
+K.~Scarfone and P.~Mell, ``Guide to intrusion detection and prevention systems
+  (idps).'' NIST Special Publication 800-94, 2007.
+\newblock Cited: Ch. 1, Ch. 2, Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{denning1987}
+D.~E. Denning, ``An intrusion-detection model.'' IEEE Transactions on Software
+  Engineering, 13(2), pp. 222--232, 1987.
+\newblock Cited: Ch. 2. Accessed: 27 November 2026.
+
+\bibitem{axelsson2000}
+S.~Axelsson, ``The base-rate fallacy and the difficulty of intrusion
+  detection.'' ACM Transactions on Information and System Security, 3(3), pp.
+  186--205, 2000.
+\newblock Cited: Ch. 2, Ch. 5. Accessed: 27 November 2026.
+
+\bibitem{nist80061}
+P.~Cichonski, T.~Millar, T.~Grance, and K.~Scarfone, ``Computer security
+  incident handling guide.'' NIST Special Publication 800-61 Revision 2, 2012.
+\newblock Cited: Ch. 2, Ch. 4, Ch. 5. Accessed: 27 November 2026.
+
+\bibitem{sommer2010}
+R.~Sommer and V.~Paxson, ``Outside the closed world: On using machine learning
+  for network intrusion detection.'' IEEE Symposium on Security and Privacy,
+  pp. 305--316, 2010.
+\newblock Cited: Ch. 2, Ch. 4, Ch. 5. Accessed: 27 November 2026.
+
+\bibitem{scapy}
+{Scapy Project}, ``Scapy: Packet crafting and network discovery.''
+  Documentation officielle, 2026.
+\newblock Cited: Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{fastapi}
+{FastAPI Project}, ``Fastapi: Modern, fast web framework for building apis.''
+  Documentation officielle, 2026.
+\newblock Cited: Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{rfc5424}
+{IETF}, ``The syslog protocol.'' RFC 5424, 2009.
+\newblock Cited: Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{redistreams}
+{Redis}, ``Redis streams.'' Documentation officielle, 2026.
+\newblock Cited: Ch. 3, Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{jensen2017}
+D.~Jensen, C.~McConville, R.~Komarek, K.~Lee, M.~Homan, and P.~Bounds,
+  ``Timescaledb: An open-source database built for time-series data.'' SIGMOD,
+  2017.
+\newblock Cited: Ch. 2, Ch. 3, Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{mitreattack}
+{MITRE}, ``Mitre att\&ck framework.'' The MITRE Corporation, 2026.
+\newblock Cited: Ch. 2, Ch. 3, Ch. 5, Ch. 6. Accessed: 27 November 2026.
+
+\bibitem{rfc5737}
+{IETF}, ``Ipv4 address blocks reserved for documentation.'' RFC 5737, 2010.
+\newblock Cited: Ch. 5, Ch. 6. Accessed: 27 November 2026.
+
+\bibitem{breiman2001}
+L.~Breiman, ``Random forests.'' Machine Learning, 45, pp. 5--32, 2001.
+\newblock Cited: Ch. 2, Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{liu2008}
+F.~T. Liu, K.~M. Ting, and Z.~H. Zhou, ``Isolation forest.'' IEEE International
+  Conference on Data Mining, pp. 413--422, 2008.
+\newblock Cited: Ch. 2, Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{moustafa2015}
+N.~Moustafa and J.~Slay, ``Unsw-nb15: A comprehensive data set for network
+  intrusion detection systems.'' Military Communications and Information
+  Systems Conference, 2015.
+\newblock Cited: Ch. 2, Ch. 4, Ch. 5. Accessed: 27 November 2026.
+
+\bibitem{larman2003}
+C.~Larman and V.~R. Basili, ``Iterative and incremental development: A brief
+  history.'' IEEE Computer, 36(6), pp. 47--56, 2003.
+\newblock Cited: Ch. 1, Ch. 2, Ch. 3. Accessed: 27 November 2026.
+
+\bibitem{cisv8}
+{Center for Internet Security}, ``Cis critical security controls, version 8.''
+  CIS, 2021.
+\newblock Cited: Ch. 1, Ch. 3, Ch. 6. Accessed: 27 November 2026.
+
+\bibitem{anderson1980}
+J.~P. Anderson, ``Computer security threat monitoring and surveillance.'' James
+  P. Anderson Company, Fort Washington, 1980.
+\newblock Cited: Ch. 2. Accessed: 27 November 2026.
+
+\bibitem{saltzer1975}
+J.~H. Saltzer and M.~D. Schroeder, ``The protection of information in computer
+  systems.'' Proceedings of the IEEE, 63(9), pp. 1278--1308, 1975.
+\newblock Cited: Ch. 2, Ch. 3, Ch. 6. Accessed: 27 November 2026.
+
+\bibitem{hutchins2011}
+E.~M. Hutchins, M.~J. Cloppert, and R.~M. Amin, ``Intelligence-driven computer
+  network defense informed by analysis of adversary campaigns and intrusion
+  kill chains.'' Information Security Journal, 20(3), pp. 109--118, 2011.
+\newblock Cited: Ch. 2, Ch. 3. Accessed: 27 November 2026.
+
+\bibitem{nist800207}
+S.~Rose, O.~Borchert, S.~Mitchell, and S.~Connelly, ``Zero trust
+  architecture.'' NIST Special Publication 800-207, 2020.
+\newblock Cited: Ch. 2, Ch. 3, Ch. 6. Accessed: 27 November 2026.
+
+\bibitem{react}
+{React Team}, ``React: A javascript library for building user interfaces.''
+  Documentation officielle, 2026.
+\newblock Cited: Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{chartjs}
+{Chart.js Contributors}, ``Chart.js: Simple yet flexible javascript charting.''
+  Documentation officielle, 2026.
+\newblock Cited: Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{docker}
+{Docker}, ``Docker compose and multi-stage builds.'' Documentation officielle,
+  2026.
+\newblock Cited: Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{onnx}
+{ONNX}, ``Open neural network exchange.'' Documentation officielle, 2026.
+\newblock Cited: Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{prometheus}
+{Prometheus Authors}, ``Prometheus: Systems monitoring and alerting toolkit.''
+  Documentation officielle, 2026.
+\newblock Cited: Ch. 4. Accessed: 27 November 2026.
+
+\bibitem{owasp}
+{OWASP}, ``Owasp top 10: Web application security risks.'' OWASP Foundation,
+  2021.
+\newblock Cited: Ch. 6. Accessed: 27 November 2026.
+
+\bibitem{iso27001}
+{ISO/IEC}, ``Information security management systems --- requirements.''
+  ISO/IEC 27001:2022, 2022.
+\newblock Cited: Ch. 1, Ch. 3. Accessed: 27 November 2026.
+
+\bibitem{nistcsf}
+{NIST}, ``Cybersecurity framework.'' National Institute of Standards and
+  Technology, 2024.
+\newblock Cited: Ch. 1, Ch. 6. Accessed: 27 November 2026.
+
+\end{thebibliography}

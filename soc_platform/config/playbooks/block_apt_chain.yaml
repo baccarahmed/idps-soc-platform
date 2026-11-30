@@ -1,0 +1,28 @@
+# ---------------------------------------------------------------------------
+# Playbook SOAR : blocage chaine APT (BF06).
+# Declenche automatiquement par la regle de correlation apt_data_exfil.
+# Severite Critical : blocage immediat et longue duree, escalade analyste.
+# ---------------------------------------------------------------------------
+id: block_apt_chain
+name: "Blocage chaine APT"
+description: "Bloque l'IP source d'une chaine APT détectée (reconnaissance -> exploitation -> exfiltration), passe l'incident en CONTAINED et notifie les analystes avec priorité critique."
+enabled: true
+trigger: auto
+requires_approval: false
+steps:
+  - action: block_ip
+    params:
+      ttl_seconds: 86400
+      reason: "Chaine APT détectée (regle apt_data_exfil) - severite critique"
+  - action: set_status
+    params:
+      status: TRIAGED
+  - action: set_status
+    params:
+      status: INVESTIGATING
+  - action: set_status
+    params:
+      status: CONTAINED
+  - action: notify
+    params:
+      channel: soc-analysts-critical

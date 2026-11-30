@@ -1,0 +1,94 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\citation{rfc5737}
+\citation{scapy}
+\@writefile{toc}{\contentsline {chapter}{\numberline {5}Validation}{61}{chapter.5}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{chap:validation}{{5}{61}{Validation}{chapter.5}{}}
+\newlabel{chap:validation@cref}{{[chapter][5][]5}{[1][61][]61}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5.1}Protocole expérimental}{61}{section.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1.1}Jeu de données annoté et scénarios}{61}{subsection.5.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1.2}Chaîne de rejeu et séparation des rôles}{61}{subsection.5.1.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5.1}{\ignorespaces Scénarios annotés du jeu de référence \texttt  {ground\_truth.json}. Les valeurs de la colonne « Observation » sont celles vérifiées par les tests de rejeu, pas des volumes de détections inventés.}}{62}{table.caption.46}\protected@file@percent }
+\newlabel{tab:ground-truth}{{5.1}{62}{Scénarios annotés du jeu de référence \texttt {ground\_truth.json}. Les valeurs de la colonne « Observation » sont celles vérifiées par les tests de rejeu, pas des volumes de détections inventés}{table.caption.46}{}}
+\newlabel{tab:ground-truth@cref}{{[table][1][5]5.1}{[1][61][]62}{}{}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5.1}{\ignorespaces Protocole de rejeu : la banque pcap alimente trois agents aux rôles séparés, le SOC assure la corrélation et le scoring compare les détections à la vérité terrain. Le scoring de rappel est calculé localement par le script de rejeu ; le SOC fournit la traçabilité des alertes et des incidents.}}{62}{figure.caption.47}\protected@file@percent }
+\newlabel{fig:scenarios}{{5.1}{62}{Protocole de rejeu : la banque pcap alimente trois agents aux rôles séparés, le SOC assure la corrélation et le scoring compare les détections à la vérité terrain. Le scoring de rappel est calculé localement par le script de rejeu ; le SOC fournit la traçabilité des alertes et des incidents}{figure.caption.47}{}}
+\newlabel{fig:scenarios@cref}{{[figure][1][5]5.1}{[1][62][]62}{}{}{}}
+\citation{nist80061}
+\citation{cisv8}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1.3}Règles d'engagement}{63}{subsection.5.1.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5.2}Validation fonctionnelle}{63}{section.5.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2.1}Périmètre exact de la preuve par test}{63}{subsection.5.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2.2}Scénarios réseau}{63}{subsection.5.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2.3}Scénarios de plan de contrôle : SSH et chaîne APT}{64}{subsection.5.2.3}\protected@file@percent }
+\citation{mitreattack}
+\citation{moustafa2015}
+\citation{breiman2001}
+\citation{onnx}
+\citation{axelsson2000}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2.4}Traçabilité alerte, incident, action SOAR et blocage}{65}{subsection.5.2.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5.3}Résultats de détection et métriques d'apprentissage}{65}{section.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.1}Protocole d'entraînement}{65}{subsection.5.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5.2}{\ignorespaces Résultats d'entraînement et d'exploitation du composant ML. Les quatre premières lignes sont les métriques calculées sur l'échantillon équilibré de $2\,000$ lignes ; les trois dernières décrivent le coût d'inférence et la politique de cache.}}{66}{table.caption.48}\protected@file@percent }
+\newlabel{tab:resultats-ml}{{5.2}{66}{Résultats d'entraînement et d'exploitation du composant ML. Les quatre premières lignes sont les métriques calculées sur l'échantillon équilibré de $2\,000$ lignes ; les trois dernières décrivent le coût d'inférence et la politique de cache}{table.caption.48}{}}
+\newlabel{tab:resultats-ml@cref}{{[table][2][5]5.2}{[1][65][]66}{}{}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5.2}{\ignorespaces Métriques d'évaluation du modèle calibré sur l'échantillon équilibré UNSW-NB15 de $2\,000$ échantillons. Les valeurs sont reprises telles qu'elles figurent dans le rapport d'entraînement.}}{66}{figure.caption.49}\protected@file@percent }
+\newlabel{fig:metriques-ml}{{5.2}{66}{Métriques d'évaluation du modèle calibré sur l'échantillon équilibré UNSW-NB15 de $2\,000$ échantillons. Les valeurs sont reprises telles qu'elles figurent dans le rapport d'entraînement}{figure.caption.49}{}}
+\newlabel{fig:metriques-ml@cref}{{[figure][2][5]5.2}{[1][65][]66}{}{}{}}
+\citation{sommer2010}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.2}Interprétation statistique et limites internes}{67}{subsection.5.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5.4}Performance et latence}{67}{section.5.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.1}Rejeu et contrainte de temps}{67}{subsection.5.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.2}Latence du stockage de l'indicateur}{68}{subsection.5.4.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5.3}{\ignorespaces Latences disponibles. À gauche, médiane du store sur cinq appels et coût d'inférence approximatif. À droite, limite supérieure imposée au rejeu par le test : la barre grise matérialise la borne, pas une durée observée.}}{68}{figure.caption.50}\protected@file@percent }
+\newlabel{fig:latence}{{5.3}{68}{Latences disponibles. À gauche, médiane du store sur cinq appels et coût d'inférence approximatif. À droite, limite supérieure imposée au rejeu par le test : la barre grise matérialise la borne, pas une durée observée}{figure.caption.50}{}}
+\newlabel{fig:latence@cref}{{[figure][3][5]5.3}{[1][68][]68}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.3}Portée des observations de performance}{68}{subsection.5.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5.5}Discussion et limites expérimentales}{68}{section.5.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.5.1}Trois niveaux de preuve}{68}{subsection.5.5.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5.3}{\ignorespaces Limites expérimentales retenues. Le niveau de preuve indique ce qui est réellement établi, et non ce qui serait souhaitable.}}{69}{table.caption.51}\protected@file@percent }
+\newlabel{tab:limitations}{{5.3}{69}{Limites expérimentales retenues. Le niveau de preuve indique ce qui est réellement établi, et non ce qui serait souhaitable}{table.caption.51}{}}
+\newlabel{tab:limitations@cref}{{[table][3][5]5.3}{[1][69][]69}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.5.2}Analyse des limites}{69}{subsection.5.5.2}\protected@file@percent }
+\citation{rfc5737}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.5.3}Perspectives de consolidation}{70}{subsection.5.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5.6}Conclusion du chapitre}{70}{section.5.6}\protected@file@percent }
+\citation{axelsson2000}
+\citation{sommer2010}
+\@setckpt{chapters/05-validation}{
+\setcounter{page}{72}
+\setcounter{equation}{0}
+\setcounter{enumi}{3}
+\setcounter{enumii}{0}
+\setcounter{enumiii}{0}
+\setcounter{enumiv}{0}
+\setcounter{footnote}{0}
+\setcounter{mpfootnote}{0}
+\setcounter{part}{0}
+\setcounter{chapter}{5}
+\setcounter{section}{6}
+\setcounter{subsection}{0}
+\setcounter{subsubsection}{0}
+\setcounter{paragraph}{0}
+\setcounter{subparagraph}{0}
+\setcounter{figure}{3}
+\setcounter{table}{3}
+\setcounter{parentequation}{0}
+\setcounter{LT@tables}{0}
+\setcounter{LT@chunks}{0}
+\setcounter{float@type}{8}
+\setcounter{caption@flags}{2}
+\setcounter{continuedfloat}{0}
+\setcounter{subfigure}{0}
+\setcounter{subtable}{0}
+\setcounter{r@tfl@t}{0}
+\setcounter{lstnumber}{21}
+\setcounter{NAT@ctr}{0}
+\setcounter{section@level}{1}
+\setcounter{Item}{11}
+\setcounter{Hfootnote}{0}
+\setcounter{bookmark@seq@number}{90}
+\setcounter{lstlisting}{0}
+}

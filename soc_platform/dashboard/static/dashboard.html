@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IDPS / SOC — Console Analyste</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="dashboard.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+  <!-- ============================ SIDEBAR ============================ -->
+  <nav class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-mark">●</div>
+      <div class="brand-text">IDPS <span class="brand-sub">SOC</span></div>
+    </div>
+
+    <ul class="sidebar-nav">
+      <li class="nav-item" data-view="overview">
+        <span class="nav-icon">🛡️</span>
+        <span class="nav-label">Vue d'ensemble</span>
+      </li>
+      <li class="nav-item" data-view="sensors">
+        <span class="nav-icon">📡</span>
+        <span class="nav-label">Santé des capteurs</span>
+      </li>
+      <li class="nav-item" data-view="rules">
+        <span class="nav-icon">📜</span>
+        <span class="nav-label">Éditeur de règles</span>
+      </li>
+      <li class="nav-item" data-view="events">
+        <span class="nav-icon">🔍</span>
+        <span class="nav-label">Événements et recherche</span>
+      </li>
+    </ul>
+
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-avatar">A</div>
+        <div class="user-info">
+          <div class="user-name">Analyste SOC</div>
+          <div class="user-role">Niveau 2</div>
+        </div>
+        <div class="user-status status-online"></div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ============================ TOPBAR ============================ -->
+  <header class="topbar">
+    <button class="menu-toggle" id="menuToggle" aria-label="Ouvrir le menu">
+      <span></span><span></span><span></span>
+    </button>
+
+    <div class="topbar-center">
+      <h1 class="topbar-title" id="pageTitle">Vue d'ensemble</h1>
+      <div class="topbar-subtitle" id="pageSubtitle">Surveillance en temps réel de la plateforme SOC</div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="system-status">
+        <span class="status-dot status-ok"></span>
+        <span class="status-text">Systèmes opérationnels</span>
+      </div>
+      <button class="btn-icon" title="Actualiser" id="btnRefresh" aria-label="Actualiser">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v20-4M4 4v20-4"/><path d="M20 4v-4M4 4v-4M20 20v-4M4 20v-4"/></svg>
+      </button>
+      <button class="btn-primary" id="btnUserMenu" aria-label="Profil">
+        <span class="btn-label">Compte</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21c-4 0-4-4 0-8v3c0 4 4 4 8 0v-3c4 0 4-4 0-8V5c0 4-4 4-8 0c-4 0-4-4 0-8c4 0 4-4 0-8"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ============================ MAIN CONTENT ============================ -->
+  <main class="main" id="main">
+
+    <!-- ---------------- VUE D'ENSEMBLE ---------------- -->
+    <section class="view" id="view-overview" data-view="overview" aria-hidden="false">
+      <div class="page-header">
+        <h2>Vue d'ensemble</h2>
+        <p>État global de la plateforme SOC et métriques clés.</p>
+      </div>
+
+      <!-- Stat cards -->
+      <div class="grid grid-4">
+        <div class="card stat-card">
+          <div class="card-header">
+            <span class="card-label">Événements ingérés</span>
+            <span class="card-badge badge-info">24h</span>
+          </div>
+          <div class="card-value" id="stat-events">–</div>
+          <div class="card-trend trend-up">↑ 12 % vs hier</div>
+        </div>
+        <div class="card stat-card">
+          <div class="card-header">
+            <span class="card-label">Alertes actives</span>
+            <span class="card-badge badge-critical">Critiques</span>
+          </div>
+          <div class="card-value" id="stat-alerts-critical">–</div>
+          <div class="card-trend trend-critical">Attention requise</div>
+        </div>
+        <div class="card stat-card">
+          <div class="card-header">
+            <span class="card-label">Incidents ouverts</span>
+            <span class="card-badge badge-warning">Ouverts</span>
+          </div>
+          <div class="card-value" id="stat-incidents">–</div>
+          <div class="card-trend trend-neutral">Stable</div>
+        </div>
+        <div class="card stat-card">
+          <div class="card-header">
+            <span class="card-label">Capteurs en ligne</span>
+            <span class="card-badge badge-ok">Opérationnels</span>
+          </div>
+          <div class="card-value" id="stat-sensors">–</div>
+          <div class="card-trend trend-ok">Tous connectés</div>
+        </div>
+      </div>
+
+      <!-- Graphique + Liste menaces -->
+      <div class="grid grid-2">
+        <div class="card chart-card">
+          <div class="card-header">
+            <span class="card-label">Événements par heure</span>
+            <span class="card-badge badge-info">Dernières 24h</span>
+          </div>
+          <div class="chart-placeholder" id="chart-events">
+            <canvas id="canvas-events"></canvas>
+          </div>
+        </div>
+
+        <div class="card list-card">
+          <div class="card-header">
+            <span class="card-label">Menaces récentes</span>
+            <a href="#" class="card-action">Voir tout</a>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Heure</th>
+                  <th>Type</th>
+                  <th>Source</th>
+                  <th>Sévérité</th>
+                  <th>Statut</th>
+                </tr>
+              </thead>
+              <tbody id="table-recent-threats">
+                <!-- rows injected by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------------- SANTÉ DES CAPTEURS ---------------- -->
+    <section class="view" id="view-sensors" data-view="sensors" aria-hidden="true">
+      <div class="page-header">
+        <h2>Santé des capteurs</h2>
+        <p>État de chaque capteur IDPS déployé sur le terrain.</p>
+      </div>
+
+      <div class="sensor-grid" id="sensor-grid">
+        <!-- sensor cards injected by JS -->
+      </div>
+    </section>
+
+    <!-- ---------------- ÉDITEUR DE RÈGLES ---------------- -->
+    <section class="view" id="view-rules" data-view="rules" aria-hidden="true">
+      <div class="page-header">
+        <h2>Éditeur de règles</h2>
+        <p>Déclarations de corrélation IDPS (YAML). Modifiez, activez ou désactivez une règle.</p>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card list-card">
+          <div class="card-header">
+            <span class="card-label">Règles déclaratives</span>
+            <span class="card-badge badge-info">{{rules_count}}</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Type</th>
+                  <th>Sévérité</th>
+                  <th>État</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="table-rules">
+                <!-- rows injected by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card editor-card">
+          <div class="card-header">
+            <span class="card-label">Éditeur YAML</span>
+            <span class="card-badge badge-info">Sélectionnez une règle</span>
+          </div>
+          <div class="code-wrap">
+            <pre><code id="code-yaml">Sélectionnez une règle à gauche pour l'éditer.</code></pre>
+          </div>
+          <div class="card-footer">
+            <button class="btn-primary btn-sm" id="btnSaveRule" disabled>Enregistrer</button>
+            <button class="btn-outline btn-sm" id="btnCancelRule" style="display:none;">Annuler</button>
+            <button class="btn-danger btn-sm" id="btnToggleRule">Désactiver</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------------- ÉVÉNEMENTS ET RECHERCHE ---------------- -->
+    <section class="view" id="view-events" data-view="events" aria-hidden="true">
+      <div class="page-header">
+        <h2>Événements et recherche</h2>
+        <p>Rejouez, filtrez et enquêtez sur les événements normalisés.</p>
+      </div>
+
+      <div class="card filter-card">
+        <div class="filter-bar">
+          <div class="search-wrap">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></circle></svg>
+            <input type="search" id="searchEvents" placeholder="Rechercher IP, type, règle…">
+          </div>
+          <select class="select" id="filterType">
+            <option value="">Tous les types</option>
+          </select>
+          <select class="select" id="filterSeverity">
+            <option value="">Toutes les sévérités</option>
+            <option value="Critical">Critical</option>
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+            <option value="Info">Info</option>
+          </select>
+          <button class="btn-primary btn-sm" id="btnApplyFilters">Appliquer</button>
+        </div>
+      </div>
+
+      <div class="card table-card full-height">
+        <div class="card-header">
+          <span class="card-label">Événements normalisés</span>
+          <span class="card-badge" id="badge-events-count">0</span>
+        </div>
+        <div class="table-wrap full-height">
+          <table class="data-table full-height">
+            <thead>
+              <tr>
+                <th>Horodatage</th>
+                <th>Agent</th>
+                <th>Type d'événement</th>
+                <th>Source IP</th>
+                <th>Destination</th>
+                <th>Protocole</th>
+                <th>Sévérité</th>
+                <th>Règle</th>
+              </tr>
+            </thead>
+            <tbody id="table-events">
+              <!-- rows injected by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>

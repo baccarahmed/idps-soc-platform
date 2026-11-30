@@ -1,0 +1,22 @@
+[Unit]
+Description=Sauvegarde TimescaleDB + Redis (SOC Platform)
+After=network.target postgresql.service redis.service
+
+[Service]
+Type=oneshot
+# Repertoire de travail
+WorkingDirectory=/app
+# Execution du script de sauvegarde
+ExecStart=/app/scripts/backup_db.sh
+# Redirection des logs vers le journal systemd
+StandardOutput=journal
+StandardError=journal
+# Variables d'environnement (surchargeables via /etc/default/soc-backup)
+EnvironmentFile=-/etc/default/soc-backup
+# Temps maximal d'execution (1 heure)
+TimeoutStartSec=1h
+# Pas de redemarrage automatique en cas d'echec (le timer relancera demain)
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

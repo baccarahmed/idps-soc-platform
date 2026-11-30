@@ -1,0 +1,18 @@
+# Fichier verrouille (lock file) - cible "agent" (capteur IDPS, python:3.12-slim).
+#
+# Versions epinglees (==) pour reproduire exactement l'environnement de build et
+# d'execution. Regenerer ce fichier a chaque modification de requirements-agent.txt
+# avec `pip freeze` dans l'environnement de build cible, puis valider par les tests.
+# Ne pas editer manuellement.
+#
+# Note : numpy est epingle en version 2.x (compatible Python 3.12 utilisee par
+# l'image Docker). L'environnement de developpement local peut tourner sous
+# Python 3.10 avec numpy 1.x ; ce lock file cible le build conteneurise.
+
+scapy==2.7.0
+numpy==2.2.3
+pandas==2.2.3
+scikit-learn==1.7.2
+joblib==1.5.3
+python-dotenv==1.1.1
+fpdf2==2.8.7

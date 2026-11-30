@@ -1,0 +1,59 @@
+# SECURITE (P1-7) : fichiers sensibles exclus des images Docker pour
+# éviter toute fuite de secrets, de clés ou de métadonnées de version.
+
+# Fichiers d'environnement (secrets)
+.env
+.env.local
+.env.production
+.env.*.local
+
+# Git
+.git/
+.gitignore
+.dockerignore
+
+# Blacklist et listes d'IP sensibles
+blacklist.txt
+*.blacklist
+
+# Environnements virtuels et cache Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+
+# Frontend
+node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+
+# Modèles ML (regénérés à l'entrainement, ne pas embarquer)
+*.pkl
+*.joblib
+*.h5
+*.onnx
+
+# Logs
+*.log
+logs/
+ids.log
+
+# Données locales (pcap, ground truth)
+data/pcap/*.pcap
+data/pcap/ground_truth.json
+data/ml/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo

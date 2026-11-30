@@ -1,0 +1,126 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\citation{scapy}
+\@writefile{toc}{\contentsline {chapter}{\numberline {4}Implémentation}{45}{chapter.4}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{chap:implementation}{{4}{45}{Implémentation}{chapter.4}{}}
+\newlabel{chap:implementation@cref}{{[chapter][4][]4}{[1][45][]45}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4.1}Capture, extraction et détection locale}{45}{section.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1.1}Capture et frontière temporelle}{45}{subsection.4.1.1}\protected@file@percent }
+\newlabel{cod:extraction}{{4.1}{46}{Interface d'extraction partagée entre capture live et rejeu (extrait de \texttt {agent/extraction.py})}{lstlisting.4.1}{}}
+\newlabel{cod:extraction@cref}{{[listing][1][4]4.1}{[1][46][]46}{}{}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {4.1}{\ignorespaces Interface d'extraction partagée entre capture live et rejeu (extrait de \texttt  {agent/extraction.py}).}}{46}{lstlisting.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1.2}Huit détecteurs et seuils}{46}{subsection.4.1.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4.1}{\ignorespaces Pipeline de détection locale : les garde-fous précèdent les détecteurs, la décision est prise après cooldown et la remontée REST reste découplée de la prévention.}}{47}{figure.caption.39}\protected@file@percent }
+\newlabel{fig:pipeline-detection}{{4.1}{47}{Pipeline de détection locale : les garde-fous précèdent les détecteurs, la décision est prise après cooldown et la remontée REST reste découplée de la prévention}{figure.caption.39}{}}
+\newlabel{fig:pipeline-detection@cref}{{[figure][1][4]4.1}{[1][46][]47}{}{}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4.1}{\ignorespaces Détecteurs du capteur, seuils conformes au code et niveau de preuve.}}{47}{table.caption.40}\protected@file@percent }
+\newlabel{tab:detecteurs}{{4.1}{47}{Détecteurs du capteur, seuils conformes au code et niveau de preuve}{table.caption.40}{}}
+\newlabel{tab:detecteurs@cref}{{[table][1][4]4.1}{[1][46][]47}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1.3}Décisions, cooldown et nettoyage}{48}{subsection.4.1.3}\protected@file@percent }
+\newlabel{cod:decision}{{4.2}{48}{Politique de décision du capteur (extrait de \texttt {agent/detection.py})}{lstlisting.4.2}{}}
+\newlabel{cod:decision@cref}{{[listing][2][4]4.2}{[1][48][]48}{}{}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {4.2}{\ignorespaces Politique de décision du capteur (extrait de \texttt  {agent/detection.py}).}}{48}{lstlisting.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.2}Prévention et API de blocage}{48}{section.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2.1}Garde-fou d'adressage}{48}{subsection.4.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2.2}Prévention locale}{48}{subsection.4.2.2}\protected@file@percent }
+\citation{fastapi}
+\citation{rfc5424}
+\citation{redistreams}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2.3}API HTTPS de blocage de l'agent}{49}{subsection.4.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.3}Collecte, normalisation et persistance}{49}{section.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.1}Points d'entrée REST et collecte syslog}{49}{subsection.4.3.1}\protected@file@percent }
+\citation{jensen2017}
+\citation{prometheus}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.2}Schéma commun et file durable}{50}{subsection.4.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.3}Surface HTTP exposée}{50}{subsection.4.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.4}Corrélation, incidents et SOAR}{50}{section.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4.1}Moteur de corrélation déterministe}{50}{subsection.4.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.2}{\ignorespaces Familles d'endpoints de l'API SOC et de l'agent, avec protection et niveau de preuve.}}{51}{table.caption.41}\protected@file@percent }
+\newlabel{tab:endpoints}{{4.2}{51}{Familles d'endpoints de l'API SOC et de l'agent, avec protection et niveau de preuve}{table.caption.41}{}}
+\newlabel{tab:endpoints@cref}{{[table][2][4]4.2}{[1][50][]51}{}{}{}}
+\citation{mitreattack}
+\@writefile{lot}{\contentsline {table}{\numberline {4.3}{\ignorespaces Règles de corrélation \texttt  {YAML} chargées au 27/11/2026 ; \texttt  {RULES\_CATALOG.md} n'est pas la source de vérité.}}{52}{table.caption.42}\protected@file@percent }
+\newlabel{tab:regles}{{4.3}{52}{Règles de corrélation \texttt {YAML} chargées au 27/11/2026 ; \texttt {RULES\_CATALOG.md} n'est pas la source de vérité}{table.caption.42}{}}
+\newlabel{tab:regles@cref}{{[table][3][4]4.3}{[1][52][]52}{}{}{}}
+\newlabel{cod:regle}{{4.3}{52}{Règle de corrélation \texttt {syn\_flood} et amorce du playbook associé (fichiers \texttt {YAML})}{lstlisting.4.3}{}}
+\newlabel{cod:regle@cref}{{[listing][3][4]4.3}{[1][52][]52}{}{}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {4.3}{\ignorespaces Règle de corrélation \texttt  {syn\_flood} et amorce du playbook associé (fichiers \texttt  {YAML}).}}{52}{lstlisting.4.3}\protected@file@percent }
+\citation{scarfone2007,nist80061}
+\citation{breiman2001,liu2008}
+\citation{sommer2010,moustafa2015}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4.2}Pipeline, incidents et cycle de vie}{53}{subsection.4.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4.3}Playbooks et réponse}{53}{subsection.4.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.5}Apprentissage automatique et intégrité des modèles}{53}{section.4.5}\protected@file@percent }
+\newlabel{sec:ml}{{4.5}{53}{Apprentissage automatique et intégrité des modèles}{section.4.5}{}}
+\newlabel{sec:ml@cref}{{[section][5][4]4.5}{[1][53][]53}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5.1}Ensemble hybride et vecteur de caractéristiques}{53}{subsection.4.5.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.4}{\ignorespaces Playbooks \texttt  {YAML} chargés, effets et porte d'approbation.}}{54}{table.caption.43}\protected@file@percent }
+\newlabel{tab:playbooks}{{4.4}{54}{Playbooks \texttt {YAML} chargés, effets et porte d'approbation}{table.caption.43}{}}
+\newlabel{tab:playbooks@cref}{{[table][4][4]4.4}{[1][53][]54}{}{}{}}
+\newlabel{cod:ml}{{4.4}{54}{Combinaison des deux modèles et décision seuillée (extrait de \texttt {agent/ml\_ensemble.py})}{lstlisting.4.4}{}}
+\newlabel{cod:ml@cref}{{[listing][4][4]4.4}{[1][54][]54}{}{}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {4.4}{\ignorespaces Combinaison des deux modèles et décision seuillée (extrait de \texttt  {agent/ml\_ensemble.py}).}}{54}{lstlisting.4.4}\protected@file@percent }
+\citation{onnx}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5.2}Chaîne d'inférence, intégrité et dérive}{55}{subsection.4.5.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4.2}{\ignorespaces Pipeline d'inférence : intégrité des artefacts, ensemble pondéré, cache d'affichage, explication et surveillance de dérive.}}{55}{figure.caption.44}\protected@file@percent }
+\newlabel{fig:pipeline-ml}{{4.2}{55}{Pipeline d'inférence : intégrité des artefacts, ensemble pondéré, cache d'affichage, explication et surveillance de dérive}{figure.caption.44}{}}
+\newlabel{fig:pipeline-ml@cref}{{[figure][2][4]4.2}{[1][55][]55}{}{}{}}
+\citation{moustafa2015}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5.3}Résultats du jeu d'apprentissage}{56}{subsection.4.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.6}Indicateur de menace explicable}{56}{section.4.6}\protected@file@percent }
+\newlabel{sec:indicateur}{{4.6}{56}{Indicateur de menace explicable}{section.4.6}{}}
+\newlabel{sec:indicateur@cref}{{[section][6][4]4.6}{[1][56][]56}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.6.1}Formule v1 et propriété d'explicabilité}{56}{subsection.4.6.1}\protected@file@percent }
+\newlabel{cod:indicateur}{{4.5}{56}{Noyau de l'indicateur de menace (extrait de \texttt {soc\_platform/threat/indicator.py})}{lstlisting.4.5}{}}
+\newlabel{cod:indicateur@cref}{{[listing][5][4]4.5}{[1][56][]56}{}{}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {4.5}{\ignorespaces Noyau de l'indicateur de menace (extrait de \texttt  {soc\_platform/threat/indicator.py}).}}{56}{lstlisting.4.5}\protected@file@percent }
+\citation{react}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.3}{\ignorespaces Calcul de l'indicateur de menace : six facteurs, tendance absorbée par une contribution, confiance et avertissements.}}{57}{figure.caption.45}\protected@file@percent }
+\newlabel{fig:indicateur}{{4.3}{57}{Calcul de l'indicateur de menace : six facteurs, tendance absorbée par une contribution, confiance et avertissements}{figure.caption.45}{}}
+\newlabel{fig:indicateur@cref}{{[figure][3][4]4.3}{[1][56][]57}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.6.2}Recette locale et limites d'interprétation}{57}{subsection.4.6.2}\protected@file@percent }
+\citation{chartjs}
+\citation{docker}
+\citation{cisv8}
+\@writefile{toc}{\contentsline {section}{\numberline {4.7}Interface analyste}{58}{section.4.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.8}Déploiement et intégration continue}{58}{section.4.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.8.1}Image multi-cible et orchestration}{58}{subsection.4.8.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.8.2}Intégration continue et niveaux de preuve}{59}{subsection.4.8.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.9}Conclusion du chapitre}{59}{section.4.9}\protected@file@percent }
+\@setckpt{chapters/04-implementation}{
+\setcounter{page}{61}
+\setcounter{equation}{0}
+\setcounter{enumi}{3}
+\setcounter{enumii}{0}
+\setcounter{enumiii}{0}
+\setcounter{enumiv}{0}
+\setcounter{footnote}{0}
+\setcounter{mpfootnote}{0}
+\setcounter{part}{0}
+\setcounter{chapter}{4}
+\setcounter{section}{9}
+\setcounter{subsection}{0}
+\setcounter{subsubsection}{0}
+\setcounter{paragraph}{0}
+\setcounter{subparagraph}{0}
+\setcounter{figure}{3}
+\setcounter{table}{4}
+\setcounter{parentequation}{0}
+\setcounter{LT@tables}{0}
+\setcounter{LT@chunks}{0}
+\setcounter{float@type}{8}
+\setcounter{caption@flags}{2}
+\setcounter{continuedfloat}{0}
+\setcounter{subfigure}{0}
+\setcounter{subtable}{0}
+\setcounter{r@tfl@t}{0}
+\setcounter{lstnumber}{21}
+\setcounter{NAT@ctr}{0}
+\setcounter{section@level}{1}
+\setcounter{Item}{11}
+\setcounter{Hfootnote}{0}
+\setcounter{bookmark@seq@number}{68}
+\setcounter{lstlisting}{5}
+}

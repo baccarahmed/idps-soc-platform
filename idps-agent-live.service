@@ -1,0 +1,32 @@
+[Unit]
+Description=IDPS Live Agent - Capture de trafic réseau réel (mode Temps Réel)
+Documentation=https://github.com/idps_project
+After=network-online.target
+Wants=network-online.target
+Requires=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/home/baccar/Bureau/idps_project
+Environment="AGENT_API_KEY=d32584ead794c39ff51c5f73991f5a5276e5ac97b0752669fc314bba438f4d49"
+Environment="AGENT_ID=agent-live-1"
+Environment="SOC_URL=http://localhost:8001"
+Environment="CAPTURE_INTERFACE=eth0"
+Environment="APP_ENV=development"
+Environment="ML_CONFIDENCE_THRESHOLD=0.75"
+# Re-entrainement ML continu espace a 24h pour ne pas bloquer la capture
+# (le modele est deja entraine ; le re-entrainement consomme tout le CPU).
+Environment="ML_RETRAIN_INTERVAL=86400"
+Environment="ML_RETRAINING_APPROVED=0"
+ExecStart=/usr/bin/python3 /home/baccar/Bureau/idps_project/agent/launch_live.py eth0
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=false
+
+[Install]
+WantedBy=multi-user.target
+Alias=idps-agent.service

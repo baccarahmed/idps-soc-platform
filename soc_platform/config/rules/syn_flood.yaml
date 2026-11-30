@@ -1,0 +1,23 @@
+# ---------------------------------------------------------------------------
+# Regle de correlation : SYN Flood (BF03).
+# Scenario : inundation de paquets TCP SYN sans ACK depuis une meme source IP
+# (DDoS de couche 4, saturation des ressources du cible).
+# Seuil calque sur le ground truth du pcap de demo : 800 SYN a 100 pps.
+# ---------------------------------------------------------------------------
+id: syn_flood
+name: "SYN Flood Detection"
+description: "Depasse le seuil de paquets SYN sans ACK depuis une meme source IP sur une fenetre glissante."
+enabled: true
+severity: High
+type: frequency
+window_seconds: 10
+threshold: 100
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: syn_flood
+mitre:
+  - T1499
+playbook: block_syn_flood

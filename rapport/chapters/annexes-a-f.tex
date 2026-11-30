@@ -1,0 +1,356 @@
+\chapter{Matrice besoins -- preuves}\label{annexe:conformite}
+
+La matrice suivante reprend les exigences fonctionnelles BF01--BF08 et non fonctionnelles BNF01--BNF09. Les huit premières lignes BNF proviennent de \texttt{docs/MATRICE\_CONFORMITE.md}. Ce document n'explicite pas BNF09 ; l'entrée correspondante est complétée à partir de \texttt{docs/RAPPORT\_ARCHITECTURE.md} §3.2 et du code du jeu d'opérateurs et de la projection MITRE, avec le même formalisme de preuve. La colonne \emph{niveau de preuve} distingue la lecture du code, l'exécution d'un test local et l'absence de mesure en environnement cible. Un statut \emph{Conforme (code)} n'affirme donc pas un comportement prouvé sur la machine virtuelle de déploiement.
+
+{\small
+\begin{longtable}{@{}p{2.2cm}p{7.7cm}p{2.7cm}p{2.4cm}@{}}
+\caption{Matrice de conformité des besoins aux éléments de preuve, état au 27/11/2026.}
+\label{tab:annexe-conformite}\\
+\toprule
+Exigence & Élément de preuve & Niveau de preuve & Statut \\
+\midrule
+\endfirsthead
+\toprule
+Exigence & Élément de preuve & Niveau de preuve & Statut \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+BF01 & Endpoints \texttt{/events}, \texttt{/events/batch}, \texttt{/events/idps}, collecteurs syslog et file Redis Streams & Code, test local & Partiel \\
+BF02 & Schéma \texttt{NormalizedEvent}, adaptateur IDPS, persistance des événements et des alertes & Code, test local & Conforme (code) \\
+BF03 & Moteur \texttt{frequency} et \texttt{sequence}, opérateurs \texttt{eq}, \texttt{neq}, \texttt{in}, \texttt{not\_in}, \texttt{contains}, \texttt{regex}, \texttt{gt}, \texttt{lt}, \texttt{gte}, \texttt{lte}, règles YAML & Code, test local & Conforme (code) \\
+BF04 & Graphe de transitions imposé, \texttt{InvalidTransitionError} et code 409, transitions append-only, seuil de sévérité configurable & Code, test local & Conforme (code) \\
+BF05 & Connecteurs optionnels VirusTotal, AbuseIPDB, GreyNoise, OTX, MISP et ClamAV, cache TTL et idempotence best-effort & Code, test local & Partiel \\
+BF06 & Playbooks YAML, effecteurs \texttt{block\_ip}, \texttt{set\_status}, \texttt{notify}, \texttt{webhook}, \texttt{misp\_push}, gate quatre yeux appliqué (F-03) & Code, test local & Conforme (code) \\
+BF07 & Huit vues React, dont trafic, événements, capteurs, règles et indicateurs ; CRUD exposé par l'API ; vue détail à compléter & Code, 36 tests frontend & Partiel \\
+BF08 & CRUD incidents, alertes et playbooks, exécution manuelle d'un playbook, documentation OpenAPI exposée & Code, test local & Conforme (code) \\
+BNF01 & Script \texttt{bench\_perf.py}, latence médiane du store de $82$~ms sur cinq appels mesurée localement & Test local, cible non exécutée & Non prouvé en cible \\
+BNF02 & File Redis Streams, idempotence d'insertion, rejet partiel d'un lot, file de lettres mortes et endpoint de santé du worker & Code, test local & Partiel \\
+BNF03 & Clé API par cookie ou en-tête, RBAC côté serveur, CSRF double-submit, secrets par environnement et \texttt{.env.example} sans valeur réelle & Code, test local & Partiel \\
+BNF04 & Transitions d'incidents append-only, actions SOAR auditées avec \texttt{human\_approved}, exécutions et actions en base & Code, test local & Conforme (code) \\
+BNF05 & Endpoints \texttt{/health}, \texttt{/health/worker}, \texttt{/readyz}, métriques Prometheus et journaux structurés & Code, test local & Partiel \\
+BNF06 & Docker Compose, \texttt{.env.example}, scripts de déploiement ; procédure VM et pfSense à valider sur l'infrastructure cible & Code, cible non exécutée & Partiel \\
+BNF07 & Règles et playbooks YAML, réglages Pydantic et modèles validés au chargement & Code, test local & Conforme (code) \\
+BNF08 & Scripts de scénarios et de bench fournis ; captures VM, pfSense et mesures de soutenance à produire & Script fourni, cible non exécutée & Partiel \\
+BNF09 & Jeu fermé d'opérateurs dans \texttt{config/models.py}, projection MITRE simplifiée par \texttt{TECHNIQUE\_PHASE}, couverture de $25$~\% (5 techniques sur 20) & Code, test local & Partiel \\
+\end{longtable}
+}
+
+L'écart entre les niveaux de preuve est la principale limite de cette matrice : les éléments marqués \emph{Code, test local} sont reproductibles dans l'espace de travail, alors que BNF01, BNF06 et BNF08 exigent une exécution sur la cible. Les effectifs de tests doivent être lus avec la même prudence que dans \cref{chap:audit} : 413 fonctions \texttt{test\_*} déclarées, jusqu'à 419 exécutés selon les documents de validation, et 36 tests frontend.
+
+\chapter{Catalogue des règles et playbooks}\label{annexe:regles}
+
+Le répertoire \texttt{soc\_platform/config/rules/} contient dix règles YAML, dont neuf de type \texttt{frequency} et une de type \texttt{sequence}. Le répertoire \texttt{soc\_platform/config/playbooks/} contient dix playbooks, tous déclarés \texttt{trigger: auto}. Le document \texttt{RULES\_CATALOG.md} ne recense que six règles et six playbooks : il est incomplet et les fichiers YAML font foi. Les métadonnées \texttt{version}, \texttt{owner}, \texttt{status} et \texttt{fp\_rate} sont présentes explicitement dans quatre règles seulement ; pour les six autres, le modèle Pydantic \texttt{Rule} applique les valeurs par défaut \texttt{1.0}, \texttt{soc-detection}, \texttt{stable} et \texttt{low}, signalées par \emph{déf.} dans le tableau. Les valeurs différentes annoncées par \texttt{RULES\_CATALOG.md} pour ces six règles ne correspondent pas aux fichiers présents et ne sont donc pas reprises ici. Le champ \texttt{fp\_rate} est une chaîne qualitative (\texttt{low}, \texttt{medium}, \texttt{high}) dans le modèle validé, et non un nombre.
+
+{\small
+\begin{longtable}{@{}p{2.0cm}p{1.3cm}p{1.3cm}p{2.0cm}p{1.4cm}p{2.4cm}p{1.6cm}p{3.5cm}@{}}
+\caption{Dix règles de corrélation réellement présentes dans \texttt{soc\_platform/config/rules/}.}
+\label{tab:annexe-regles}\\
+\toprule
+Identifiant & Type & Sévérité & Seuil / fenêtre & Groupe & Playbook & MITRE & Version / propriétaire / statut / \texttt{fp\_rate} \\
+\midrule
+\endfirsthead
+\toprule
+Identifiant & Type & Sévérité & Seuil / fenêtre & Groupe & Playbook & MITRE & Métadonnées \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+\texttt{syn\_flood} & frequency & High & 100 / 10~s & \texttt{src\_ip} & \texttt{block\_syn\_flood} & T1499 & 1.0 / soc-detection / stable / low (déf.) \\
+\texttt{udp\_flood} & frequency & High & 100 / 5~s & \texttt{src\_ip} & \texttt{block\_udp\_flood} & T1499 & 1.0 / soc-detection / stable / low (déf.) \\
+\texttt{port\_scan} & frequency & Medium & 10 / 10~s & \texttt{src\_ip} & \texttt{block\_port\_scan} & T1046 & 1.0 / soc-detection / stable / low (déf.) \\
+\texttt{arp\_spoofing} & frequency & Critical & 2 / 10~s & \texttt{src\_ip} & \texttt{block\_arp\_spoofing} & T1557 & 1.0 / soc-detection / stable / low (déf.) \\
+\texttt{ssh\_bruteforce} & frequency & High & 10 / 60~s & \texttt{src\_ip} & \texttt{block\_ssh\_bruteforce} & T1110 & 1.0 / soc-detection / stable / low (déf.) \\
+\texttt{dns\_exfiltration} & frequency & High & 100 / 60~s & \texttt{src\_ip} & \texttt{block\_dns\_exfiltration} & T1048.003 & 1.0 / soc-detection / stable / low \\
+\texttt{dns\_tunneling} & frequency & Critical & 50 / 60~s & \texttt{src\_ip} & \texttt{block\_dns\_tunneling} & T1071.004 & 1.0 / soc-detection / experimental / medium \\
+\texttt{apt\_data\_exfil} & sequence & Critical & 3 étapes / 1800~s & \texttt{src\_ip} & \texttt{block\_apt\_chain} & T1046, T1499, T1557 & 1.0 / soc-detection / stable / low (déf.) \\
+\texttt{c2\_beaconing} & frequency & High & 1 / 300~s & \texttt{src\_ip} & \texttt{analyze\_c2\_beaconing} & T1071, T1104 & 1.0 / soc-detection / experimental / medium \\
+\texttt{ml\_anomaly} & frequency & Medium & 1 / 300~s & \texttt{src\_ip} & \texttt{triage\_ml\_anomaly} & T1589 & 1.0 / soc-detection / experimental / high \\
+\end{longtable}
+}
+
+La règle \texttt{apt\_data\_exfil} impose l'ordre \texttt{port\_scan}, puis \texttt{syn\_flood}, puis \texttt{arp\_spoofing} depuis une même adresse source. Les règles \texttt{c2\_beaconing} et \texttt{ml\_anomaly} utilisent un seuil égal à un car la périodicité ou le score est déjà établi par le capteur ; elles correspondent au correctif F-08. Les seuils sont calibrés pour le rejeu de démonstration et restent désynchronisés de ceux de l'agent (F-21) : l'agent utilise 500 paquets UDP en 5~s et 100 paquets SYN en 5~s, contre 100 et 100 en 10~s côté SOC.
+
+{\small
+\begin{longtable}{@{}p{3.1cm}p{1.5cm}p{1.8cm}p{8.5cm}@{}}
+\caption{Dix playbooks SOAR réellement présents dans \texttt{soc\_platform/config/playbooks/}.}
+\label{tab:annexe-playbooks}\\
+\toprule
+Identifiant & Déclencheur & Approbation & Actions déclarées \\
+\midrule
+\endfirsthead
+\toprule
+Identifiant & Déclencheur & Approbation & Actions déclarées \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+\texttt{block\_syn\_flood} & auto & non & \texttt{block\_ip} (3600~s), \texttt{set\_status} TRIAGED, INVESTIGATING, CONTAINED, \texttt{notify} canal \texttt{soc-analysts} \\
+\texttt{block\_udp\_flood} & auto & non & \texttt{block\_ip} (3600~s), \texttt{set\_status} TRIAGED, INVESTIGATING, CONTAINED, \texttt{notify} canal \texttt{soc-analysts} \\
+\texttt{block\_port\_scan} & auto & non & \texttt{block\_ip} (3600~s), \texttt{set\_status} TRIAGED, INVESTIGATING, CONTAINED, \texttt{notify} canal \texttt{soc-analysts} \\
+\texttt{block\_arp\_spoofing} & auto & non & \texttt{block\_ip} (7200~s), \texttt{set\_status} TRIAGED, INVESTIGATING, CONTAINED, \texttt{notify} canal \texttt{soc-analysts} \\
+\texttt{block\_ssh\_bruteforce} & auto & non & \texttt{block\_ip} (3600~s), \texttt{set\_status} TRIAGED, INVESTIGATING, CONTAINED, \texttt{notify} tableau de bord niveau \texttt{warning} \\
+\texttt{block\_apt\_chain} & auto & non & \texttt{block\_ip} (86400~s), \texttt{set\_status} TRIAGED, INVESTIGATING, CONTAINED, \texttt{notify} canal \texttt{soc-analysts-critical} \\
+\texttt{block\_dns\_exfiltration} & auto & oui & \texttt{block\_ip} (7200~s), \texttt{set\_status} TRIAGED, INVESTIGATING, CONTAINED, \texttt{notify} tableau de bord niveau \texttt{warning} \\
+\texttt{block\_dns\_tunneling} & auto & oui & \texttt{set\_status} TRIAGED, INVESTIGATING, \texttt{notify} tableau de bord niveau \texttt{critical} ; aucun blocage \\
+\texttt{analyze\_c2\_beaconing} & auto & oui & \texttt{set\_status} TRIAGED, INVESTIGATING, \texttt{notify} tableau de bord niveau \texttt{high} ; aucun blocage \\
+\texttt{triage\_ml\_anomaly} & auto & oui & \texttt{notify} tableau de bord niveau \texttt{medium} uniquement \\
+\end{longtable}
+}
+
+Quatre playbooks déclarent \texttt{requires\_approval: true}. Depuis le correctif F-03, leur déclenchement automatique ne produit qu'une ligne de blocage en attente et n'appelle pas l'API de l'agent, même pour \texttt{block\_dns\_exfiltration} qui contient une action \texttt{block\_ip}. Les six autres restent automatiques ; un analyste senior ou administrateur peut toujours lancer un playbook manuellement, ce qui vaut approbation explicite. Ces comportements sont conformes au code et couverts par des tests locaux, mais l'absence d'appel avant approbation n'a pas été mesurée sur la cible.
+
+\chapter{Schéma de la base de données}\label{annexe:schema}
+
+Le module \texttt{soc\_platform/db/models.py} déclare treize tables : dix tables structurantes et trois tables de support. Le dialecte est PostgreSQL, avec les types \texttt{INET}, \texttt{JSONB}, \texttt{ARRAY} et des énumérations natives. \Cref{chap:audit} analyse la surface d'attaque ; la description logique est donnée dans \cref{tab:annexe-schema}.
+
+{\small
+\begin{longtable}{@{}p{2.9cm}p{7.2cm}p{4.8cm}@{}}
+\caption{Les treize tables du modèle de données logique.}
+\label{tab:annexe-schema}\\
+\toprule
+Table & Rôle logique & Clé et relations principales \\
+\midrule
+\endfirsthead
+\toprule
+Table & Rôle logique & Clé et relations principales \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+\texttt{agents} & Source d'événements et de blocages ; nom d'hôte, rôle, version, dernière présence et empreinte de clé & Clé primaire \texttt{agent\_id}, référencée par \texttt{events}, \texttt{alerts}, \texttt{blocked\_ips} \\
+\texttt{events} & Événements normalisés et volumétrie brute, avec empreinte d'idempotence et rétention courte & Clé primaire composite (\texttt{event\_id}, \texttt{timestamp}) ; unique (\texttt{agent\_id}, \texttt{fingerprint}, \texttt{timestamp}) ; hypertable \\
+\texttt{alerts} & Verdict d'une règle ou du ML, décision \texttt{monitor}, \texttt{block}, \texttt{drop} ou \texttt{allow} & Clé \texttt{alert\_id} ; \texttt{incident\_id} en clé étrangère ; \texttt{event\_id} lien logique sans contrainte \\
+\texttt{incidents} & Unité de travail de l'analyste avec référence unique, sévérité, phase et compteur d'alertes & Clé \texttt{incident\_id}, référence unique \texttt{reference} \\
+\texttt{incident\_transitions} & Audit append-only du cycle de vie : état source, état cible, acteur, commentaire & Clé \texttt{transition\_id} ; référence \texttt{incidents} et \texttt{playbook\_runs} \\
+\texttt{observables} & Indicateurs rattachés à un incident : adresse IP, domaine, empreinte ou URL & Clé \texttt{observable\_id} ; unique (\texttt{incident\_id}, \texttt{type}, \texttt{value}) \\
+\texttt{enrichments} & Résultats d'enrichissement : source, statut, score, verdict et détail JSONB & Clé \texttt{enrichment\_id} ; liens optionnels vers observables et incidents \\
+\texttt{playbooks} & Registre synchronisé depuis les YAML, avec déclencheur et indicateur d'approbation & Clé primaire \texttt{playbook\_id}, définition JSONB \\
+\texttt{playbook\_runs} & Trace d'exécution d'un playbook : statut, acteur, horodatages et journal JSONB & Clé \texttt{run\_id} ; référence \texttt{playbooks} et \texttt{incidents} \\
+\texttt{assets} & Inventaire d'actifs utilisé par la normalisation : adresse, hôte, propriétaire, criticité et étiquettes & Clé \texttt{asset\_id} ; adresse unique \\
+\texttt{rules} & Registre des règles de corrélation synchronisé depuis les YAML & Clé primaire \texttt{rule\_id}, définition JSONB \\
+\texttt{blocked\_ips} & Journal des blocages avec statut d'approbation et durée de validité & Clé \texttt{blocked\_id} ; contrainte \texttt{expires\_at > blocked\_at} ; statut \texttt{pending}, \texttt{approved} ou \texttt{rejected} \\
+\texttt{actions} & Audit append-only des décisions et effets SOAR, avec justification et contexte JSONB & Clé \texttt{action\_id} ; indicateur \texttt{human\_approved} ; colonne \texttt{metadata} \\
+\end{longtable}
+}
+
+La table \texttt{events} est une hypertable TimescaleDB partitionnée sur \texttt{timestamp}. TimescaleDB exige que la colonne de partitionnement figure dans toute clé primaire et tout index unique : la clé primaire est donc composite et l'unicité de l'empreinte est étendue à \texttt{agent\_id} et \texttt{timestamp}. Les index secondaires portent sur \texttt{timestamp} et \texttt{source\_ip} ; une migration applique une rétention de 90~jours sur cette seule table. La table \texttt{alerts} conserve \texttt{event\_id} comme lien logique sans contrainte de clé étrangère, car une hypertable ne peut pas être référencée par une contrainte garantissant l'unicité de \texttt{event\_id} seul.
+
+Les tables d'audit sont \texttt{actions} et \texttt{incident\_transitions}. La première enregistre l'acteur, l'action, la cible, le drapeau \texttt{human\_approved}, la justification et un contexte JSONB stocké dans la colonne \texttt{metadata} ; c'est elle qui permet de vérifier le correctif F-03. La seconde conserve l'état avant et après transition, le type et l'identifiant de l'acteur, un commentaire et l'exécution de playbook associée. Le cycle de vie est décrit par l'énumération \texttt{IncidentStatus} : \texttt{NEW}, \texttt{TRIAGED}, \texttt{INVESTIGATING}, \texttt{CONTAINED}, \texttt{RESOLVED}, \texttt{CLOSED} et \texttt{FALSE\_POSITIVE}. Les sévérités sont \texttt{Info}, \texttt{Low}, \texttt{Medium}, \texttt{High} et \texttt{Critical}, et la phase MITRE simplifiée compte huit valeurs, dont \texttt{UNKNOWN}.
+
+\chapter{Commandes de reproductibilité}\label{annexe:commandes}
+
+Les commandes ci-dessous sont reproductibles dans l'environnement de laboratoire. Aucune valeur secrète n'est affichée : les noms de variables rappellent uniquement ce qui doit être renseigné localement dans \texttt{.env}. Les adresses utilisées par les scénarios annotés appartiennent aux blocs RFC~5737 \texttt{192.0.2.0/24}, \texttt{198.51.100.0/24} et \texttt{203.0.113.0/24} \citep{rfc5737}. Le mode live ne doit être lancé que sur une interface et une machine virtuelle contrôlées par l'auteur.
+
+\begin{lstlisting}[caption={Préparation et démarrage de la pile de laboratoire.},label={lst:demarrage}]
+cp .env.example .env
+# Renseigner localement POSTGRES_PASSWORD, REDIS_PASSWORD, SOC_API_KEY,
+# AGENT_1_KEY, AGENT_2_KEY, AGENT_3_KEY, AGENT_BLOCK_KEY,
+# ML_MODEL_HMAC_KEY, SOC_ROLE_KEYS et WEBHOOK_ALLOWED_HOSTS.
+openssl rand -hex 32
+docker compose config -q
+docker compose --profile init run --rm pcapgen   # optionnel : pcap deja fourni
+docker compose up -d --build
+docker compose up -d --force-recreate postgres redis soc-api
+docker compose ps
+curl -s http://localhost:8001/health
+\end{lstlisting}
+
+La génération du pcap est optionnelle car \texttt{data/pcap/demo\_traffic.pcap} et sa vérité terrain sont fournis. La régénération doit conserver les paramètres cohérents avec la vérité terrain ; les défauts de l'interface en ligne de commande sont précisément l'objet du constat F-22. Le rejeu et la consultation des résultats s'effectuent comme suit.
+
+\begin{lstlisting}[caption={Rejeu du paquet annoté et consultation des résultats.},label={lst:rejeu}]
+docker compose run --rm agent-1 python scripts/ingest_replay.py \
+  --agent-id agent-1 --segment segment-A --soc-url http://soc-api:8001 \
+  --pcap /app/data/pcap/demo_traffic.pcap
+
+curl -s -H "X-API-Key: ${SOC_API_KEY}" http://localhost:8001/alerts
+curl -s -H "X-API-Key: ${SOC_API_KEY}" http://localhost:8001/incidents
+curl -s -H "X-API-Key: ${SOC_API_KEY}" http://localhost:8001/stats/alerts-by-severity
+\end{lstlisting}
+
+Le cache ML et l'entraînement sont reproductibles localement. Après toute rotation de \texttt{ML\_MODEL\_HMAC\_KEY}, la régénération des empreintes est obligatoire : sans elle, le chargement refuse les artifacts en application du correctif F-13. Le mode live est distinct du rejeu et nécessite des droits locaux de capture.
+
+\begin{lstlisting}[caption={Entraînement des modèles et capture sur capteur contrôlé.},label={lst:ml-live}]
+python train_ml.py
+python -m agent.main
+python scripts/agent_live.py --interface eth0 --agent-id sensor-lab-01
+\end{lstlisting}
+
+Les vérifications de qualité et la compilation du rapport utilisent les outils déjà présents dans le projet. Les effectifs cités dans la documentation ne sont pas des preuves en environnement cible : 413 fonctions \texttt{test\_*} déclarées, jusqu'à 419 exécutés selon les relevés de validation et 36 tests frontend.
+
+\begin{lstlisting}[caption={Tests, lint, build frontend et compilation LaTeX.},label={lst:qualite}]
+python -m pytest -q
+python -m pytest tests/unit/test_p0_api.py tests/unit/test_p0_enrichment_soar.py \
+  tests/unit/test_p0_compliance.py tests/unit/test_correlation_engine.py \
+  tests/unit/test_pipeline_e2e.py tests/unit/test_soar_playbook.py -q
+python -m ruff check .
+cd frontend
+npm run lint
+npm run test
+npm run build
+cd ../rapport
+./build.sh
+\end{lstlisting}
+
+\chapter{Glossaire}\label{annexe:glossaire}
+
+Les définitions sont celles employées dans ce rapport et dans les fichiers de configuration de la plateforme. Elles sont volontairement courtes et opérationnelles.
+
+{\small
+\begin{longtable}{@{}p{4.1cm}p{11.2cm}@{}}
+\caption{Glossaire des termes techniques utilisés dans le rapport.}
+\label{tab:annexe-glossaire}\\
+\toprule
+Terme & Définition courte \\
+\midrule
+\endfirsthead
+\toprule
+Terme & Définition courte \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+IDPS & Système de détection et de prévention d'intrusions, ici capteur et réponse automatisée. \\
+IPS & Fonction de prévention qui bloque ou limite une activité détectée, matérialisée par l'API de blocage de l'agent. \\
+SIEM & Plateforme de collecte, corrélation et conservation des événements de sécurité. \\
+SOC & Centre opérationnel de sécurité : organisation, processus et outils de triage des alertes. \\
+SOAR & Orchestration, automatisation et réponse de sécurité ; ici playbooks YAML et audit des actions. \\
+Agent IDPS & Capteur qui capture ou rejoue du trafic, extrait des champs et exécute huit détecteurs. \\
+Corrélation & Agrégation d'événements normalisés selon une règle et une fenêtre glissante. \\
+Règle \texttt{frequency} & Règle déclenchée lorsqu'un nombre minimal d'événements est atteint dans une fenêtre. \\
+Règle \texttt{sequence} & Règle imposant une suite ordonnée d'étapes dans une fenêtre globale. \\
+Normalisation & Conversion d'un libellé verbeux du capteur en code court stable pour la corrélation. \\
+Empreinte & Digest calculé côté agent afin de rendre le rejeu d'événements idempotent. \\
+Hypertable & Table TimescaleDB partitionnée sur une colonne temporelle ; ici \texttt{events}. \\
+Redis Streams & File durable utilisée entre le collecteur et le worker de corrélation. \\
+DLQ & File de lettres mortes recevant les événements rejetés après traitement. \\
+HMAC & Code d'authentification de message à clé secrète, utilisé pour signer les artifacts ML et comparé en temps constant. \\
+Autorité de certification & Entité qui délivre les certificats permettant de vérifier l'identité des services. \\
+TLS & Protocole assurant le chiffrement et l'authentification du transport. \\
+CSRF & Falsification de requête intersite : une requête mutante est déclenchée à l'insu de l'utilisateur. \\
+Double-submit & Mécanisme CSRF comparant un jeton du cookie et un jeton de la requête. \\
+XSS & Injection de script dans une vue, ici risque résiduel dans l'ancien tableau de bord Streamlit. \\
+SSRF & Falsification de requête côté serveur : une URL contrôlée provoque une requête sortante arbitraire. \\
+RBAC & Contrôle d'accès basé sur les rôles, dérivé côté serveur depuis la credential authentifiée. \\
+RFC~5737 & Blocs d'adresses réservés aux exemples de documentation et non routables publiquement. \\
+MITRE ATT\&CK & Référentiel des tactiques et techniques d'attaque utilisé pour étiqueter les règles. \\
+Coefficient de variation & Rapport entre écart-type et moyenne des intervalles, utilisé pour mesurer la régularité d'un balisage C2. \\
+Dérive de concept & Évolution de la distribution des données qui rend un modèle entraîné moins pertinent. \\
+TTL & Durée de validité d'un blocage, obligatoire dans la table \texttt{blocked\_ips}. \\
+Quatre yeux & Principe selon lequel une action sensible nécessite une validation humaine explicite avant application. \\
+Append-only & Propriété d'un journal dont les enregistrements ne sont ni modifiés ni supprimés. \\
+ONNX & Format d'échange de modèles utilisé pour l'inférence ML. \\
+MTTD et MTTR & Délai moyen de détection et délai moyen de remédiation d'un incident. \\
+\end{longtable}
+}
+
+\chapter{Extraits de code commentés}\label{annexe:code}
+
+Les quatre extraits suivants sont condensés et commentés pour la lecture académique. Ils ne contiennent aucune valeur secrète. Les trois premiers montrent les points où la revue de sécurité a trouvé des écarts ; le quatrième illustre le durcissement livré pour F-13. La branche de compatibilité en développement du mécanisme HMAC est omise de l'extrait.
+
+\begin{lstlisting}[caption={Détecteur UDP de l'agent : seuil, fenêtre et cooldown.},label={lst:detecteur}]
+# Extrait condense de agent/detection.py (F-07, F-21).
+SYN_FLOOD_THRESHOLD = 100     # 5 s cote agent, 10 s cote SOC
+UDP_FLOOD_THRESHOLD = 500     # 100 cote SOC : seuils desynchronises
+ALERT_COOLDOWN = 60           # une alerte par (src_ip, type) en 60 s
+
+def _check_udp_flood(self, data):
+    """Compte les paquets UDP par source sur une fenetre glissante de 5 s."""
+    if data['protocol'] != 'UDP':
+        return False, "Normal", "Info"
+    src = data['src_ip']
+    now = data['timestamp']
+    self.udp_counts[src].append(now)
+    self._clean_history(self.udp_counts, 5, now)
+    count = len(self.udp_counts[src])
+    # Un seul capteur ne peut pas atteindre 500 paquets en 5 s apres
+    # cooldown ; la regle SOC n'en attend que 100 : F-07 et F-21.
+    if count >= UDP_FLOOD_THRESHOLD:
+        return True, "UDP Flood detecte", "High"
+    return False, "Normal", "Info"
+\end{lstlisting}
+
+Le premier extrait montre que le défaut F-07 n'est pas une erreur de comptage mais une incompatibilité entre deux unités de mesure : l'agent émet une alerte par type et par source toutes les 60~s, tandis que la corrélation attend un volume de cent événements en quelques secondes.
+
+\begin{lstlisting}[caption={Normaliseur d'événements IDPS : mapping des codes courts.},label={lst:normaliseur}]
+# Extrait condense de soc_platform/normalizer/idps_adapter.py (F-08).
+EVENT_TYPE_MAP = {
+    "syn flood": "syn_flood",
+    "scan de ports": "port_scan",
+    "dns tunneling": "dns_tunneling",
+    "balisage c2": "c2_beaconing",        # plus de "unknown"
+    "beaconing": "c2_beaconing",
+    "anomalie comportementale": "ml_anomaly",
+}
+
+def normalize_event_type(raw):
+    """Convertit un libelle verbeux en code court stable."""
+    if not raw:
+        return "unknown"
+    value = str(raw).lower()
+    if value in EVENT_TYPE_MAP.values():
+        return value                       # deja un code court
+    for label, code in EVENT_TYPE_MAP.items():
+        if label in value:
+            return code
+    return "unknown"                       # cas reellement inconnu
+\end{lstlisting}
+
+Le deuxième extrait est le correctif F-08 : renvoyer un code court déjà connu tel quel évite une double normalisation qui transformait les détections en \texttt{unknown} et les rendait invisibles aux règles YAML.
+
+\begin{lstlisting}[caption={Corrélateur : fenêtre glissante de la famille frequency.},label={lst:correlateur}]
+# Extrait condense de soc_platform/correlation/engine.py (BF03).
+async def _process_frequency(self, rule, event, now):
+    fired = []
+    if not self._match_conditions(event, rule.match):
+        return fired               # operateurs eq, in, regex, gte, etc.
+    key = _group_key(event, rule.group_by)
+    bucket = await self._backend.frequency_add_and_trim(
+        rule.id, key, now, event, rule.window_seconds
+    )
+    # Le backend partage l'etat ; on retranche localement la fenetre.
+    cutoff = now - timedelta(seconds=rule.window_seconds)
+    bucket = [(ts, ev) for ts, ev in bucket if ts >= cutoff]
+    if len(bucket) >= rule.threshold:
+        fired.append(_build_alert(rule, bucket, now))
+        await self._backend.frequency_clear(rule.id, key)
+    return fired
+\end{lstlisting}
+
+Le troisième extrait situe l'endroit où les seuils YAML deviennent des alertes. L'état du bucket est délégué au backend partagé, ce qui permet la corrélation multi-agents mais expose aussi la concurrence signalée dans le constat F-20.
+
+\begin{lstlisting}[caption={Vérification HMAC obligatoire des artifacts ML.},label={lst:hmac}]
+# Extrait condense de agent/ml_ensemble.py et agent/ml_model.py (F-13).
+rf_onnx = ENSEMBLE_RF_ONNX_FILE
+iso_onnx = ENSEMBLE_ISO_ONNX_FILE
+for path, env_name in (
+    (rf_onnx, "ML_ENSEMBLE_RF_ONNX_HMAC"),
+    (iso_onnx, "ML_ENSEMBLE_ISO_ONNX_HMAC"),
+):
+    reference = read_reference_hmac(path + ".sha256", env_name)
+    if reference is None:
+        raise ValueError("Empreinte HMAC absente : chargement refuse.")
+    if not verify_file_hmac(path, reference):
+        raise ValueError("Integrite du modele compromise.")
+
+# Comparaison en temps constant (extrait condense).
+def verify_file_hmac(path, reference):
+    if not reference:
+        return False
+    with open(path, "rb") as handle:
+        content = handle.read()
+    digest = hmac.new(_hmac_key(), content, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(digest, reference)
+\end{lstlisting}
+
+Le quatrième extrait illustre le passage d'une vérification opportuniste à une vérification obligatoire : l'absence d'empreinte fait échouer le chargement, et la comparaison utilise \texttt{hmac.compare\_digest} afin de ne pas exposer d'information par timing. La clé de production est lue depuis l'environnement et n'apparaît jamais dans le code.

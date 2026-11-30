@@ -1,0 +1,23 @@
+# Capteur IDPS - cible Docker "agent" (python:3.12-slim)
+#
+# Ces pins remplacent requirements.txt (supprime). Le pin historique
+# "numpy<2.0.0" etait inatteignable sur Python 3.13 : numpy 1.x n'a pas
+# de wheels cp313. ml_model.pkl avait ete serialise sous numpy 1.x et
+# ne pouvait donc plus etre charge : il est regenere par Phase 0b.
+#
+# numpy>=2 / pandas>=2.2 / scikit-learn>=1.7 : supportent Python 3.12.
+# Le modele ML sera reapprend sur donnees reelles (UNSW-NB15), pas sur
+# le dataset synthetique de l'ancien ml_model.py.
+
+scapy>=2.7,<3
+numpy>=2.0,<3
+pandas>=2.2,<3
+scikit-learn>=1.7,<2
+joblib>=1.4
+python-dotenv>=1.0
+
+# Phase 5 : generation de rapports PDF
+fpdf2>=2.8
+
+# Phase 5 : ingestion eve.json de Suricata (parse JSON ligne-a-ligne)
+# -> aucune dependance : la bibliotheve standard suffit (json.loads)

@@ -1,0 +1,26 @@
+# Regle de correlation : balisage C2 (beaconing) remonte par l'agent IDPS.
+# F-08 : ces detections etaient normalisees en "unknown" et ne produisaient
+# aucun incident. Le seuil a 1 est volontaire : la periodicite est deja
+# prouvee par le detecteur de l'agent (fenetre et CV propres).
+id: c2_beaconing
+name: "Balisage C2 / beaconing"
+description: "Connexions periodiques vers une meme destination detectees par l'agent IDPS (regle ou ML), susceptibles d'indiquer un canal de commande et controle."
+enabled: true
+severity: High
+type: frequency
+window_seconds: 300
+threshold: 1
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: c2_beaconing
+mitre:
+  - T1071
+  - T1104
+playbook: analyze_c2_beaconing
+version: "1.0"
+owner: soc-detection
+status: experimental
+fp_rate: "medium"

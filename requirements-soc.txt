@@ -1,0 +1,55 @@
+# Plateforme SOC centrale - cible Docker "soc" (python:3.12-slim)
+#
+# Aucun Scapy ici : la separation des cibles dans docker/Dockerfile impose
+# que la plateforme centrale n'importe jamais la couche capture.
+
+fastapi>=0.115
+uvicorn[standard]>=0.32
+asyncpg>=0.30
+pydantic>=2.9
+pydantic-settings>=2.5
+httpx>=0.28
+python-multipart>=0.0.12
+
+# --- File de messages durable + cache (BF01/BNF02, phase F3) ---
+redis>=5.0
+
+# --- Acces donnees : modeles + migrations (phase F5) ---
+# [asyncio] tire greenlet, requis par le moteur asyncpg.
+SQLAlchemy[asyncio]>=2.0
+alembic>=1.13
+
+# --- Regles et playbooks declaratifs (BNF07) ---
+PyYAML>=6.0
+
+# Dashboard analyste
+streamlit>=1.40
+plotly>=5.24
+
+# Threat Intelligence (phase 4)
+#   OSV.dev  : cle API non requise, aucune limite publiee
+#   CISA KEV : JSON statique, cle API non requise
+#   MITRE    : taxii2-client (BSD) + stix2 (BSD)
+# Les API AbuseIPDB / VirusTotal / GreyNoise / ThreatFox sont consommees
+# via httpx (deja ci-dessus) : ce sont de simples appels REST.
+taxii2-client>=2.3
+stix2>=3.0
+
+# Planification (sync TI periodique, refresh cache MITRE)
+APScheduler>=3.10
+
+# Phase 3 : SDK Gemini officiel. Epingle <3.0.0 car le comportement
+# Automatic Function Calling change en 3.x et casserait nos appels.
+google-genai<3.0.0
+
+# --- Explicabilite et surveillance ML (phase IA) ---
+# SHAP : explications locales des alertes ML (feature importance par echantillon)
+shap>=0.45
+# ONNX / ONNX Runtime : remplacement de joblib pour le chargement a chaud des modeles
+onnx>=1.17
+onnxruntime>=1.18
+skl2onnx>=1.17
+
+# Tests
+pytest>=8.3
+pytest-asyncio>=0.24

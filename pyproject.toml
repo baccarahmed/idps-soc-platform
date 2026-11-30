@@ -1,0 +1,99 @@
+# ---------------------------------------------------------------------------
+# SOC from scratch - configuration projet (BNF05 maintenabilite, cahier §4.3)
+#
+# Source unique de verite pour :
+#   - les metadonnees du projet et les groupes de dependances ;
+#   - la configuration Ruff / Black / pytest.
+#
+# Les images Docker continuent d'utiliser requirements-agent.txt et
+# requirements-soc.txt (deux cibles distinctes du docker/Dockerfile). Les
+# extras ci-dessous refletent ces memes jeux, pour un poste de dev unifie :
+#   pip install -e ".[agent]"     # capteur IDPS
+#   pip install -e ".[soc]"       # plateforme centrale
+#   pip install -e ".[dev]"       # outillage qualite
+# ---------------------------------------------------------------------------
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "idps-soc"
+version = "0.1.0"
+description = "IDPS existant + plateforme SOC (collecte, normalisation, correlation, incidents, SOAR)"
+requires-python = ">=3.11"
+readme = "README.md"
+dependencies = [
+    "python-dotenv>=1.0",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.5",
+    "httpx>=0.28",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+# --- Capteur IDPS (requirements-agent.txt) ---
+agent = [
+    "scapy>=2.7,<3",
+    "numpy>=2.0,<3",
+    "pandas>=2.2,<3",
+    "scikit-learn>=1.7,<2",
+    "joblib>=1.4",
+    "fpdf2>=2.8",
+]
+# --- Plateforme centrale (requirements-soc.txt) ---
+soc = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "asyncpg>=0.30",
+    "python-multipart>=0.0.12",
+    "streamlit>=1.40",
+    "plotly>=5.24",
+    "redis>=5.0",
+    "SQLAlchemy[asyncio]>=2.0",
+    "alembic>=1.13",
+]
+# --- Outillage qualite / tests ---
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.6",
+    "black>=24.8",
+    "pre-commit>=3.8",
+]
+
+[tool.setuptools.packages.find]
+include = ["agent*", "soc*", "soc_platform*"]
+
+# --- Ruff : lint (Black assure le formatage) ---
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+exclude = [".venv", "data", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "W"]
+# E501 : la longueur de ligne est deja geree par Black.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*" = ["E402"]
+"tests/*" = ["E402"]
+# GUI Tkinter historique : remplacee par le dashboard Streamlit en V11.
+"agent/gui.py" = ["E701", "E702", "E722", "F821"]
+# Orchestrateur IDPS historique : refondu en V9 (remontee d'evenements + blocage).
+"agent/main.py" = ["E722", "F821"]
+
+# --- Black : formatage ---
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+# --- pytest (remplace l'ancien pytest.ini) ---
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-q --strict-markers"
+filterwarnings = ["ignore::DeprecationWarning"]

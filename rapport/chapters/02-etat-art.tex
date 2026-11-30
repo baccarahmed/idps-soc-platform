@@ -1,0 +1,174 @@
+\chapter{État de l'art}\label{chap:etat}
+
+\section{Concepts fondamentaux}
+\subsection{Détection d'intrusions : signature et anomalie}
+La détection d'intrusions désigne l'observation d'événements système ou réseau dans le but d'identifier des comportements contraires à une politique de sécurité. Les travaux fondateurs d'Anderson \citep{anderson1980} formalisent le besoin de surveillance des menaces; le modèle de Denning \citep{denning1987} propose ensuite une détection fondée sur la comparaison entre un profil d'activité attendu et des observations statistiques. Le guide NIST~SP~800--94 \citep{scarfone2007} distingue les systèmes de détection (IDS), qui signalent, des systèmes de prévention (IPS), qui peuvent aussi bloquer. Dans le projet, le capteur local combine ces deux postures : il remonte des alertes au SOC et applique une prévention locale sous garde-fou.
+
+Deux familles de méthodes sont classiquement opposées. La détection par \emph{signature} recherche des motifs connus : une séquence d'octets, un drapeau TCP précis, un seuil de requêtes DNS ou une combinaison de champs. Elle est explicable, facile à auditer et rapide, mais elle ne reconnaît pas une attaque nouvelle ni une variante qui modifie le motif. La détection par \emph{anomalie} construit une représentation du comportement normal et signale les écarts. Elle peut révéler des variantes inédites, au prix d'un taux de faux positifs plus élevé et d'une dépendance à la qualité des données d'apprentissage. Le projet n'oppose pas ces familles : huit détecteurs par règles couvrent les motifs connus (SYN flood, UDP flood, port scan, ARP spoofing, exfiltration DNS, tunnel DNS, beaconing C2), tandis qu'un ensemble d'apprentissage automatique couvre l'anomalie comportementale.
+
+Le problème du taux de base, popularisé par Axelsson \citep{axelsson2000}, limite toute interprétation naïve des métriques. Si les attaques sont rares relativement au trafic bénin, même un détecteur très spécifique produit une proportion élevée d'alertes fausses. La précision rapportée sur un jeu équilibré ne peut donc pas être lue comme une précision opérationnelle sur un réseau réel. Cette observation justifie deux choix de conception : la corrélation temporelle, qui exige plusieurs signaux cohérents avant d'ouvrir un incident, et la séparation entre alerte et incident, avec un seuil de sévérité configurable. Elle explique également que le projet mesure séparément la détection locale, la corrélation et la qualité du modèle, au lieu de réduire la sécurité à un unique score.
+
+La distinction entre IDS et IPS est également une distinction de positionnement. Un IDS hors ligne observe une copie du trafic et ne peut qu'alerter; un IPS inline peut interrompre un flux, mais il devient alors un point de défaillance et une cible privilégiée. Le projet choisit une voie intermédiaire : la décision est locale au capteur, proche du trafic, tandis que la responsabilité d'ouvrir un incident et de décider d'une réponse globale est centrale. Le blocage n'est pas une conséquence automatique de la moindre alerte : il passe par un garde-fou d'adresse, un TTL et, pour certains playbooks, une approbation humaine. Cette architecture évite de transformer le capteur en unique autorité de sécurité tout en conservant une capacité de prévention immédiate.
+
+\subsection{SIEM, SOC et SOAR}
+Le guide NIST~SP~800--61r2 \citep{nist80061} organise le traitement des incidents en préparation, détection et analyse, confinement, éradication, récupération et retour d'expérience. Cette progressive correspond dans le projet à la chaîne collecte $\to$ normalisation $\to$ corrélation $\to$ incident $\to$ réponse $\to$ audit. Un SIEM assure la centralisation, la normalisation et la corrélation des événements; un SOC désigne l'organisation, les personnes et les processus qui exploitent ces outils; un SOAR automatise les actions de réponse à partir de playbooks. Le projet matérialise ces trois plans dans des composants distincts : la file Redis et la base TimescaleDB forment le plan de données du SIEM, le moteur de corrélation et le gestionnaire d'incidents portent le plan d'analyse, et le lanceur SOAR porte le plan d'action.
+
+Les principes classiques de Saltzer et Schroeder \citep{saltzer1975}, notamment la défense en profondeur, le moindre privilège et la médiation complète, servent de boussole à cette architecture. La défense en profondeur interdit de faire reposer la sécurité sur un seul détecteur; le moindre privilège impose de séparer les rôles d'analyste, d'analyste senior et d'administrateur; la médiation complète exige que chaque accès à une ressource sensible passe par un contrôle serveur. Ces principes sont « conformes au code » dans la dérivation des rôles côté serveur, le jeton CSRF double-submit, la comparaison de clés en temps constant et le garde-fou \texttt{is\_blockable\_ip()}. Ils ne sont pas automatiquement « prouvés en environnement cible » : l'instance observée au 27/11/2026 conserve un profil de développement et certains contrôles restent conditionnés à une configuration de production.
+
+La frontière entre SIEM et SOAR est volontairement nette dans le projet. Le moteur de corrélation est pur et déterministe : il reçoit des événements, applique des règles de fenêtre ou de séquence et produit des alertes, sans effectuer d'entrée-sortie. Le pipeline, lui, injecte les dépendances et déclenche successivement la persistance, la création d'incident et l'exécution du playbook. Cette séparation rend possible un test de la tranche verticale « génération d'alerte $\to$ blocage » avec des doubles, sans Redis ni base réelle. Elle illustre une leçon pratique de l'état de l'art : un système de réponse n'est fiable que si la décision qui le déclenche peut être examinée indépendamment de son effet.
+
+La séparation entre alerte et incident est un autre apport de cette littérature. Une alerte est un signal technique produit par une règle ou par un modèle; un incident est une unité de travail analyste, dotée d'une référence, d'une sévérité, d'un état et d'une histoire de transitions. Le projet matérialise cette distinction par des tables distinctes et par un seuil de sévérité minimal avant création d'incident. Une règle de reconnaissance de port scan peut ainsi produire une alerte sans ouvrir d'incident, tandis qu'une séquence multi-étapes critique en ouvre un. Cette granularité est indispensable pour mesurer le temps moyen de détection et le temps moyen de réponse sans confondre bruit de détection et charge réelle de triage.
+
+\subsection{Modèles de menace et MITRE ATT\&CK}
+La cyber kill chain de Hutchins et al. \citep{hutchins2011} décrit la progression d'une campagne adverse en étapes successives, de la reconnaissance à l'action sur objectif. Son apport est de déplacer la défense du point d'entrée vers la détection des transitions entre phases : une reconnaissance isolée est peu significative, mais une reconnaissance suivie d'une exploitation puis d'un mouvement latéral constitue un motif plus fort. Le référentiel MITRE ATT\&CK \citep{mitreattack} affine cette idée en tactiques et techniques, indépendantes de la chronologie stricte de la kill chain.
+
+Le projet adopte une projection simplifiée. Les événements normalisés portent une technique indicative, par exemple \texttt{T1110} pour un échec d'authentification SSH ou \texttt{T1499} pour une inondation, et une table de correspondance associe chaque technique à une phase simplifiée. Une règle de type \texttt{sequence} exige trois étapes ordonnées, \texttt{port\_scan} puis \texttt{syn\_flood} puis \texttt{arp\_spoofing}, dans une fenêtre globale de trente minutes. Cette modélisation est pédagogiquement utile et testable, mais elle ne couvre qu'une fraction du référentiel : la couverture relevée est de $25~\%$ (cinq techniques sur vingt). Le rapport ne présente donc pas cette projection comme une couverture MITRE complète; elle est un sous-ensemble explicite, avec les angles morts associés.
+
+La kill chain et ATT\&CK contribuent également à la critique de l'existant. Un capteur local qui ne remonte que des alertes agrégées ne peut pas observer la relation entre phases; une plateforme qui ne conserve pas l'horodatage du paquet ne peut pas raisonner sur des fenêtres cohérentes; un SOAR qui ne distingue pas action automatique et approbation humaine ne peut pas appliquer une politique de confinement graduée. Les choix de remontée, de temps et d'audit décrits au chapitre~\cref{chap:conception} répondent à ces trois besoins.
+
+La règle de séquence illustre à la fois la valeur et la fragilité de cette modélisation. Elle exige trois étapes ordonnées depuis une même source, ce qui permet de représenter une progression locale; mais le jeu de démonstration livré répartit certaines étapes sur trois sources distinctes, si bien que la chaîne n'est pas exercée par le rejeu par défaut. Ce décalage entre la règle déclarée et le scénario annoté est un angle mort typique de l'ingénierie de détection : la règle existe dans le code, elle est testable isolément, mais elle n'est pas nécessairement couverte par le jeu de validation. Le rapport distingue donc la présence de la règle, son exécution dans un test et son exercice dans le scénario de référence.
+
+\subsection{Zéro confiance et frontières de confiance}
+Le modèle zéro confiance \citep{nist800207} repose sur trois idées : vérifier explicitement chaque accès, accorder le moindre privilège et supposer la compromission potentielle du réseau. Il ne supprime pas les périmètres, mais il cesse de considérer la présence sur un réseau interne comme une preuve d'identité. Appliqué au projet, ce modèle conduit à ne jamais faire confiance à un en-tête contrôlé par le client, à dériver le rôle depuis la credential authentifiée, à protéger les mutations par CSRF lorsque l'authentification repose sur un cookie, et à garder PostgreSQL et Redis hors de la publication directe sur l'hôte.
+
+La mise en place reste partielle et doit être décrite comme telle. Les mécanismes d'authentification par clé, de comparaison en temps constant, de rôles serveur, de garde-fou d'approbation et de journalisation des actions sont conformes au code. En revanche, l'instance active conserve \texttt{AUTH\_DISABLED=true}, les agents Docker exécutent des états privilégiés nécessaires à Scapy et à \texttt{iptables}, et certains réseaux ne sont pas déclarés \texttt{internal}. Ces écarts ne sont pas des détails de configuration secondaires : ils déterminent si oui ou non le principe de médiation complète est effectif. Ils sont repris dans l'analyse de risques résiduels du chapitre~\cref{chap:audit}.
+
+Cette lecture conduit à une conclusion méthodologique : la segmentation réseau et les contrôles d'accès ne sont pas des propriétés que l'on déclare une fois pour toutes dans un fichier d'orchestration. Elles dépendent de l'état réel des conteneurs, des ports effectivement publiés et du profil d'environnement actif. Un rapport qui se contenterait de citer le \texttt{docker-compose.yml} manquerait l'essentiel, puisque la revue du 27/11/2026 montre qu'une partie des corrections n'est appliquée qu'après recréation des services. Le zéro confiance est donc traité ici comme un objectif de conception partiellement atteint, avec un écart mesuré entre l'intention documentée et l'instance observée.
+
+\subsection{Apprentissage automatique pour la détection réseau}
+Sommer et Paxson \citep{sommer2010} mettent en garde contre l'illusion d'un « monde clos » : un modèle entraîné sur un jeu de données donné ne couvre ni les attaques absentes du jeu ni les changements de distribution. En détection réseau, ce problème est aggravé par le coût de l'étiquetage, par la diversité des protocoles et par la capacité d'un adversaire à adapter son comportement. L'apprentissage automatique ne doit donc pas être présenté comme un remplacement des règles, mais comme un complément dont les limites sont mesurables et surveillées.
+
+Le projet retient deux familles complémentaires. Le RandomForest \citep{breiman2001} agrège des arbres de décision et fournit une décision robuste avec une mesure d'importance relative des caractéristiques; il convient à une classification binaire expliquable. L'Isolation Forest \citep{liu2008} isole les observations rares par partitions aléatoires et convient à la détection d'anomalies sans étiquettes fines. L'ensemble utilisé par le capteur combine ces approches sur quinze caractéristiques, avec export ONNX et vérification HMAC des artefacts. Le jeu réel utilisé pour le rapport d'apprentissage est UNSW--NB15 \citep{moustafa2015}, réduit à $2\,000$ échantillons équilibrés pour la démonstration. Les mesures rapportées sont une exactitude de $0{,}8725$, une précision de $0{,}8984$, un rappel de $0{,}8725$, un F1 de $0{,}8704$ et une durée d'entraînement de $122{,}37$~s; l'inférence calibrée est d'environ $114$~ms avec un cache de $10$~s par adresse.
+
+Ces chiffres doivent être lus avec trois réserves. Premièrement, ils concernent un échantillon réduit et équilibré, pas un trafic de production. Deuxièmement, le cache de score et certaines parties de l'entraînement historique reposent sur des données simulées, ce qui ouvre une possibilité d'évasion par rafale courte et de boucle de rétroaction si les échantillons sont auto-étiquetés. Troisièmement, la vérification HMAC obligatoire protège l'intégrité des artefacts, mais elle ne garantit pas la pertinence du modèle. Les limites F--17 et F--23 de la revue de sécurité traduisent précisément ces réserves; elles sont traitées comme risques résiduels et non comme résultats validés en cible.
+
+Un dernier aspect de l'état de l'art appliqué concerne le contrat de caractéristiques. Le capteur utilise un ensemble à quinze attributs, alors qu'un modèle historique à onze attributs subsiste dans la base de code et dans certains scripts d'entraînement. Cette coexistence crée un risque de régression silencieuse : un modèle réentraîné peut être évalué sur le mauvais contrat et donner des métriques rassurantes sans affecter le détecteur actif. La signature HMAC des artefacts, des fichiers de features et des modèles ONNX protège contre la substitution malveillante, mais elle ne garantit pas la cohérence sémantique entre le modèle chargé et le contrat attendu. Le rapport retient donc deux exigences distinctes : l'intégrité cryptographique des artefacts et un test explicite du nombre et de l'ordre des caractéristiques.
+
+La figure~\cref{fig:defense-layers} synthétise la complémentarité des couches. Aucune couche ne suffit isolément : le filtrage réseau ne remplace pas la détection, la détection locale ne remplace pas la corrélation, la corrélation ne remplace pas la réponse, et la réponse ne remplace pas la gouvernance qui en vérifie la conformité.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      every node/.style={font=\small,align=center},
+      band/.style={rounded corners=2pt,draw=black!45,minimum height=10mm,inner sep=4pt},
+      arr/.style={-{Latex[length=2mm]},draw=black!55}
+    ]
+    \node[band,fill=sevInfo!8,minimum width=128mm]  (perim) {Périmètre --- contrôles réseau, listes d'accès, segmentation};
+    \node[band,fill=sevLow!8,minimum width=112mm,below=1.5mm of perim] (sensor) {Capteur IDPS --- signatures et anomalie, horodatage du paquet};
+    \node[band,fill=sevMedium!8,minimum width=96mm,below=1.5mm of sensor] (soc) {SOC --- collecte, normalisation, corrélation, incidents};
+    \node[band,fill=sevHigh!8,minimum width=80mm,below=1.5mm of soc] (soar) {SOAR --- playbooks, TTL, approbation, audit};
+    \node[band,fill=sevCritical!8,minimum width=64mm,below=1.5mm of soar] (gov) {Gouvernance --- normes et traçabilité};
+    \draw[arr] (perim.south) -- (sensor.north);
+    \draw[arr] (sensor.south) -- (soc.north);
+    \draw[arr] (soc.south) -- (soar.north);
+    \draw[arr] (soar.south) -- (gov.north);
+  \end{tikzpicture}
+  \caption{Couches de défense complémentaires, du contrôle réseau à la gouvernance de la réponse.}
+  \label{fig:defense-layers}
+\end{figure}
+
+\section{Étude comparative des outils et technologies}
+Les comparaisons ci-dessous ne cherchent pas à classer les outils de manière absolue. Elles évaluent leur adéquation à un projet de fin d'études dont les contraintes sont la reproductibilité, la testabilité hors infrastructure lourde, la clarté pédagogique et la montée en charge maîtrisée. Les critères retenus sont le coût et les dépendances, la testabilité, la reproductibilité et la montée en charge. Les éléments de comparaison s'appuient sur les travaux et documentations disponibles \citep{jensen2017,redistreams,react,chartjs,docker}.
+
+Le tableau~\cref{tab:comparaison-detection} compare les moteurs de capture et de détection. Il montre que Scapy n'est pas le moteur le plus performant, mais qu'il est le plus transparent pour un travail où l'horodatage et le chemin de code live/rejeu comptent davantage que le débit brut. Suricata et Zeek restent des sources amont pertinentes; le premier est déjà anticipé par l'adaptateur \texttt{from\_suricata}.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l X X X X@{}}
+    \toprule
+    Outil & Coût et dépendances & Testabilité & Reproductibilité & Montée en charge \\
+    \midrule
+    Scapy (retenu) & Coût nul; Python et \texttt{libpcap}; intégration directe dans le capteur & Élevée: extraction pure et rejeu pcap & Excellente: mêmes fonctions en live et en rejeu, base temporelle commune & Limitée: traitement majoritairement séquentiel et garde-fou de débit \\
+    Snort & Mature et léger; moteur natif et ensemble de règles & Moyenne: validation par règles et captures & Bonne pour des signatures figées & Élevée, avec configuration multi-sensor \\
+    Suricata & Mature; multithreading; sortie \texttt{eve.json} & Bonne: sortie structurée exploitable par tests & Bonne: pcap et journaux déterministes & Élevée, adaptée à un débit important \\
+    Zeek & Licence libre; courbe d'apprentissage plus longue; scripts & Bonne: journaux riches & Bonne mais dépend des scripts & Élevée, au prix d'une complexité opérationnelle \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Comparaison des moteurs de capture et de détection selon les critères du projet.}
+  \label{tab:comparaison-detection}
+\end{table}
+
+Le tableau~\cref{tab:comparaison-stockage} porte sur la file et le stockage. La combinaison Redis Streams et TimescaleDB est retenue parce qu'elle sépare deux responsabilités : livrer sans perte et interroger le temps. Elasticsearch apporte une puissance de recherche supérieure, mais son empreinte est élevée pour un laboratoire. RabbitMQ offre des garanties de courtier robustes, mais pas la même spécialisation temporelle.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l X X X X@{}}
+    \toprule
+    Brique & Coût et dépendances & Testabilité & Reproductibilité & Montée en charge \\
+    \midrule
+    Redis Streams (retenu) & Léger; service unique; AOF à configurer & Élevée: interface \texttt{EventQueue} et file en mémoire pour les tests & Bonne: \texttt{XADD}, groupes, \texttt{XACK} après stockage & Bonne; la persistance dépend de la configuration \\
+    TimescaleDB (retenu) & Extension PostgreSQL libre \citep{jensen2017}; dépendance PG~16 & Élevée: store injecté et migrations & Bonne: hypertable, \texttt{fingerprint}, unicité & Bonne: partitionnement temporel et rétention \\
+    Elasticsearch / ELK & Coût opérationnel plus élevé; JVM, indexation, Kibana & Moyenne hors pile complète & Dépend des pipelines d'ingestion et des indices & Très bonne, mais empreinte mémoire importante \\
+    RabbitMQ & Courtier AMQP; dépendance dédiée & Moyenne: nécessite un courtier ou un double fidèle & Correcte: files et accusés de réception & Bonne, mais pas d'agrégation temporelle native \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Comparaison des briques de file et de stockage.}
+  \label{tab:comparaison-stockage}
+\end{table}
+
+Le tableau~\cref{tab:comparaison-ui} compare les options de restitution. React et Chart.js l'emportent parce que l'interface doit être découpée en vues testables et consommer l'API sans héberger la logique de sécurité côté navigateur. Streamlit reste disponible comme tableau de bord transitoire, mais la revue de sécurité signale des risques d'injection HTML dans cette couche. Kibana est performant pour explorer des index, mais il suppose une pile ELK complète.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l X X X X@{}}
+    \toprule
+    Interface & Coût et dépendances & Testabilité & Reproductibilité & Montée en charge \\
+    \midrule
+    React~18 + Vite + Chart.js (retenu) & Coût de développement JS; dépendances \texttt{npm}; build statique & Élevée: composants et $36$ tests frontend & Bonne: build versionné et API comme seule source des données & Bonne: rendu client, charge portée par l'API \\
+    Streamlit (transitoire) & Faible coût Python; serveur dédié & Faible à moyenne; risque XSS signalé & Moyenne: état de session côté serveur & Limitée par les sessions serveur \\
+    Kibana / ELK & Dépendance à la pile ELK et à ses index & Faible hors environnement ELK & Dépend de la configuration des indices & Bonne pour la recherche, plus lourde à héberger \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Comparaison des options de restitution analyste.}
+  \label{tab:comparaison-ui}
+\end{table}
+
+La lecture croisée des trois tableaux conduit à une décision cohérente : maximiser la transparence et la testabilité des composants critiques, accepter une montée en charge plus faible au capteur, et reporter la recherche à grande échelle vers des briques externes non retenues ici. Ce compromis est explicite dans le titre même du projet : il s'agit d'un système de démonstration et d'évaluation, pas d'une plateforme industrielle dimensionnée pour un trafic de production.
+
+Les trois tableaux ne doivent pas être lus comme des classements pondérés. Le critère dominant est la reproductibilité, suivi de la testabilité, puis du coût et des dépendances; la montée en charge arrive en dernier parce qu'aucune mesure de charge réelle n'a été exécutée en environnement cible. Si l'on inversait cette pondération, Suricata et Elasticsearch deviendraient des choix plus attractifs. Le rapport assume l'ordre retenu : il évalue d'abord la capacité à démontrer et à expliquer une chaîne de détection, ensuite seulement sa capacité à absorber un trafic qui, dans le cadre académique, reste un jeu de paquets annoté. Cette explicitité des critères évite de donner l'impression d'une décision technologique spontanée.
+
+\section{Choix technologiques retenus}
+La pile retenue est celle qui est effectivement présente dans le code, et non une stack idéalisée. Scapy \citep{scapy} fournit la capture en mode promiscuous et la construction de paquets; son intérêt principal est que la même fonction d'extraction sert au trafic live et au rejeu pcap. FastAPI \citep{fastapi} expose l'API avec validation Pydantic, documentation OpenAPI et une fabrique d'application injectable, ce qui permet de tester l'ingestion sans base ni socket réelle. Redis Streams \citep{redistreams} assure la file durable avec groupes de consommateurs et accusé de réception après stockage. TimescaleDB \citep{jensen2017} stocke les événements dans une hypertable partitionnée par le temps, avec une contrainte d'unicité qui rend le rejeu idempotent. React \citep{react} et Chart.js \citep{chartjs} composent l'interface analyste en huit vues; Docker \citep{docker} fournit une image multi-cible et un orchestrage reproductible des services. Les artefacts d'apprentissage sont sérialisés en ONNX \citep{onnx} et protégés par HMAC.
+
+Ces choix présentent quatre avantages décisifs pour le projet. Ils sont d'abord \emph{testables} : le moteur de corrélation est pur, la file possède une implémentation en mémoire, les effecteurs SOAR sont injectés et l'application FastAPI accepte des dépendances factices. Ils sont ensuite \emph{reproductibles} : un même pcap annoté, des mêmes règles YAML et une même configuration Docker produisent un chemin de traitement identique. Ils sont troisièmement \emph{déclaratifs} : les règles et les playbooks sont des fichiers YAML validés par des modèles Pydantic, l'ajout d'une règle ne nécessitant pas de modifier le moteur. Ils sont enfin \emph{lisibles} : chaque technologie correspond à une responsabilité nommée dans l'architecture, ce qui permet à un jury de suivre un événement de la capture jusqu'au blocage.
+
+Trois réserves documentaires doivent être signalées pour éviter toute affirmation non étayée. La section~13 du rapport d'architecture, rédigée avant l'évolution de l'interface, déclare le tableau de bord et les endpoints incidents/alertes absents; cette mention est obsolète au 27/11/2026, car \texttt{soc\_platform/dashboard/app.py} et les endpoints CRUD existent dans le code. Le catalogue \texttt{RULES\_CATALOG.md} recense six règles et six playbooks alors que les répertoires \texttt{soc\_platform/config/rules/} et \texttt{soc\_platform/config/playbooks/} en contiennent dix chacun; les fichiers YAML font foi. Enfin, les effectifs de tests ne doivent pas être réduits à un chiffre unique : $413$ fonctions \texttt{test\_*} sont déclarées, jusqu'à $419$ tests sont exécutés selon les documents de validation, et $36$ tests frontend sont recensés. Les $72$ tests adversariaux rapportés comme « PASS » ne constituent pas une preuve de sécurité de l'instance active, car plusieurs d'entre eux portent sur des répliques de code plutôt que sur l'application assemblée.
+
+Le rapport distingue explicitement trois niveaux de preuve. Est \emph{conforme au code} toute affirmation vérifiable par lecture des fichiers, comme la présence du garde-fou \texttt{is\_blockable\_ip()} ou le \texttt{XACK} après stockage. Est \emph{prouvé par test} toute affirmation accompagnée d'un test exécuté, comme la base temporelle, l'idempotence ou le gate d'approbation. Est \emph{prouvé en environnement cible} toute affirmation validée sur VM, pfSense ou trafic live; aucun résultat de ce type n'est disponible dans ce travail. Les choix technologiques sont donc justifiés par leur adéquation architecturale et par les preuves locales obtenues, sans être présentés comme une validation opérationnelle.
+
+Le choix technologique est également un choix de retenue. Aucune dépendance nouvelle n'a été introduite pour les besoins du rapport, et les briques déjà présentes ont été préférées à des alternatives séduisantes mais externes. Cette contrainte n'est pas seulement budgétaire : elle protège la reproductibilité de la démonstration. Un jury peut reconstruire l'environnement à partir des fichiers de dépendances et du fichier \texttt{docker-compose.yml} sans obtenir une stack différente de celle décrite ici. L'ajout d'un courtier, d'un moteur de règles propriétaire ou d'un service d'enrichissement supplémentaire aurait augmenté la surface de configuration sans augmenter la valeur pédagogique de la chaîne.
+
+\section{Méthodologies de gestion de projet}
+Le choix d'une méthode de gestion n'est pas neutre dans un projet de recherche appliquée : il détermine ce qui est considéré comme livrable et comment une décision est révisée. Larman et Basili \citep{larman2003} montrent que le développement itératif et incrémental s'est imposé précisément parce qu'il permet de réduire le risque par cycles courts et de réviser les hypothèses à chaque incrément. Le tableau~\cref{tab:methodes} compare trois approches au regard des contraintes du projet.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l X X X X@{}}
+    \toprule
+    Méthode & Logique de flux & Point fort & Limite pour le projet & Décision \\
+    \midrule
+    Scrum & Cycles fixes à incrément livrable & Revues régulières, priorisation explicite & Exige des artefacts et des rituels conservés & Retenu en reconstitution rétrospective \\
+    Kanban & Flux continu avec limite de travail en cours & Souplesse et visualisation du travail & Ne restitue pas les jalons datés du projet & Non retenu comme trame principale \\
+    Waterfall & Phases séquentielles avec livraison finale & Structure documentaire forte & Incompatible avec la refonte itérative du prototype & Écarté \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Comparaison des méthodologies de gestion de projet \citep{larman2003}.}
+  \label{tab:methodes}
+\end{table}
+
+Scrum est retenu comme trame de restitution, avec la réserve déjà formulée au chapitre~\cref{chap:cadre} : il s'agit d'une reconstitution rétrospective à partir de livrables datés, et non d'une pratique historique dont les artefacts auraient été conservés. Les rôles sont interprétés de manière fonctionnelle. Le « propriétaire de produit » correspond à la priorisation des besoins \texttt{BF01}--\texttt{BF08} et \texttt{BNF01}--\texttt{BNF09}; l'équipe de développement correspond aux responsables des composants capteur, collecte, corrélation, réponse et interface; le maître de Scrum correspond, dans cette reconstitution, à la discipline de traçabilité entre exigences, code et tests. Le backlog reconstitué n'est pas un fichier historique : il est déduit des exigences tracées dans les docstrings et des constats de sécurité prioritaires.
+
+Les rituels sont également reconstruits à partir de preuves indirectes. La revue de sprint est assimilée aux points de livraison documentés : architecture le 13/10/2026, jeu pcap annoté le 17/11/2026 et revue de sécurité le 27/11/2026. La rétrospective est assimilée à la production du rapport d'analyse de sécurité et à l'état des correctifs, qui identifient explicitement ce qui reste ouvert. La planification est assimilée au découpage en quatre sprints de trois semaines du diagramme de Gantt. Cette reconstitution ne prétend pas restituer des réunions réelles; elle offre un cadre lisible pour relier des livrables existants à une démarche itérative.
+
+Kanban est écarté comme trame principale non parce que la méthode serait faible, mais parce qu'elle ne rend pas compte des jalons datés qui structurent le rapport. Le flux continu aurait été utile pour suivre les correctifs au fil de la revue de sécurité, mais il n'aurait pas permis de justifier les quatre incréments livrés. Waterfall est écarté parce que l'étude de l'existant a précisément montré que le prototype initial devait être refondu par étapes : la séparation physique, la corrélation, la réponse et l'évaluation ont été ajustées les unes après les autres. Le choix de Scrum reconstitué est donc cohérent avec le contenu technique du projet autant qu'avec les contraintes académiques de restitution.
+
+La trame Scrum reconstituée ne doit pas être lue comme une validation de pratique agile. Elle est un dispositif de restitution : elle relie un besoin identifié, un incrément livré, une date de livrable et une preuve disponible. Lorsque l'un de ces quatre éléments manque, le rapport le signale. C'est ainsi que les artefacts Scrum absents ne sont pas remplacés par des suppositions, et que les correctifs dépendant d'une action de configuration restent classés comme partiels. La méthodologie devient alors un outil de rigueur documentaire plutôt qu'un récit de conformité.
+
+\section{Conclusion du chapitre}
+Ce chapitre a situé le projet dans l'état de l'art. La détection par signature et par anomalie a été présentée comme un couple complémentaire, avec le taux de base comme limite conceptuelle à toute mesure de précision. La chaîne SIEM--SOC--SOAR a été reliée au cycle de traitement des incidents du NIST et aux principes de défense en profondeur de Saltzer et Schroeder. La kill chain et MITRE ATT\&CK ont fourni un vocabulaire de phases et de techniques, dont le projet n'implémente qu'une projection simplifiée à $25~\%$ de couverture. Le modèle zéro confiance a permis de nommer les écarts entre les contrôles présents dans le code et leur activation effective. Enfin, l'apprentissage automatique a été présenté avec ses promesses et ses limites, notamment le problème du monde clos, le cache de score et la taille réduite du jeu UNSW--NB15.
+
+L'étude comparative a ensuite justifié chaque brique retenue : Scapy pour la transparence du temps, FastAPI pour l'injection des dépendances, Redis Streams et TimescaleDB pour la non-perte et l'idempotence, React et Chart.js pour la restitution, Docker pour la reproductibilité. Les réserves documentaires sur le rapport d'architecture, le catalogue de règles et les effectifs de tests ont été explicitées afin de ne transformer aucune divergence de documentation en affirmation non prouvée. Enfin, Scrum a été retenu comme reconstitution rétrospective, et non comme histoire agile inventée. Ces fondements conceptuels et technologiques préparent l'analyse et la conception détaillées du chapitre suivant.

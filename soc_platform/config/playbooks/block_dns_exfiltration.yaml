@@ -1,0 +1,26 @@
+# Playbook SOAR : reponse automatique a une exfiltration par DNS (Phase 4 D-4.1).
+# Declenche par la regle dns_exfiltration.
+id: block_dns_exfiltration
+name: "Blocage exfiltration DNS"
+description: "Bloque la source DNS suspecte, marque l'incident, notifie l'analyste pour analyse forensique."
+enabled: true
+trigger: auto
+requires_approval: true
+steps:
+  - action: block_ip
+    params:
+      ttl_seconds: 7200
+      reason: dns_exfiltration
+  - action: set_status
+    params:
+      status: TRIAGED
+  - action: set_status
+    params:
+      status: INVESTIGATING
+  - action: set_status
+    params:
+      status: CONTAINED
+  - action: notify
+    params:
+      channel: dashboard
+      level: warning

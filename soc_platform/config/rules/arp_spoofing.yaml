@@ -1,0 +1,23 @@
+# ---------------------------------------------------------------------------
+# Regle de correlation : ARP Spoofing (BF03).
+# Scenario : usurpation d'adresse MAC pour une meme IP (Attaque Man-in-the-Middle).
+# Seuil calque sur le ground truth du pcap de demo : annonce successive de 2 MAC
+# differentes pour une meme IP.
+# ---------------------------------------------------------------------------
+id: arp_spoofing
+name: "ARP Spoofing Detection"
+description: "Depasse le seuil de changements MAC pour une meme IP source sur une fenetre glissante."
+enabled: true
+severity: Critical
+type: frequency
+window_seconds: 10
+threshold: 2
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: arp_spoofing
+mitre:
+  - T1557
+playbook: block_arp_spoofing

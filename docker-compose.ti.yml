@@ -1,0 +1,110 @@
+# ============================================================================
+# IDPS v2 — Threat Intelligence add-on : MISP + ClamAV
+# ============================================================================
+# Deploiement optionnel des services TI (BF05). Ce compose se greffe sur le
+# reseau Docker "soc" cree par docker-compose.yml principal.
+#
+# Usage :
+#   docker network create soc          # une seule fois
+#   docker compose up -d               # stack SOC principal
+#   docker compose -f docker-compose.ti.yml up -d
+#
+# Arret :
+#   docker compose -f docker-compose.ti.yml down
+# ============================================================================
+
+name: soc-ti
+
+networks:
+  soc:
+    external: true
+
+volumes:
+  clamav-db:
+  misp-db-data:
+  misp-gpg:
+  misp-certs:
+
+services:
+  # ---------------------------------------------------------------- ClamAV
+  clamav:
+    image: clamav/clamav:1.4-debian
+    restart: unless-stopped
+    container_name: clamav
+    environment:
+      CLAMD_START: "yes"
+      FRESHCLAM_START: "yes"
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamav-db:/var/lib/clamav
+    networks: [soc]
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping", "1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # ---------------------------------------------------------------- MariaDB pour MISP
+  misp-db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    container_name: misp-db
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MISP_DB_ROOT_PASSWORD:-misp_root_change_me}
+      MARIADB_DATABASE: misp
+      MARIADB_USER: misp
+      MARIADB_PASSWORD: ${MISP_DB_PASSWORD:-misp_db_change_me}
+    volumes:
+      - misp-db-data:/var/lib/mysql
+    networks: [soc]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ---------------------------------------------------------------- Redis pour MISP
+  misp-redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    container_name: misp-redis
+    networks: [soc]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------------------------------------------------------------- MISP
+  misp:
+    image: ghcr.io/misp/misp-docker/misp:latest
+    restart: unless-stopped
+    container_name: misp
+    depends_on:
+      misp-db: { condition: service_healthy }
+      misp-redis: { condition: service_healthy }
+    environment:
+      MISP_BASE_URL: ${MISP_BASE_URL:-https://misp.local}
+      MYSQL_HOST: misp-db
+      MYSQL_DATABASE: misp
+      MYSQL_USER: misp
+      MYSQL_PASSWORD: ${MISP_DB_PASSWORD:-misp_db_change_me}
+      REDIS_HOST: misp-redis
+      ADMIN_EMAIL: ${MISP_ADMIN_EMAIL:-admin@misp.local}
+      ADMIN_PASSWORD: ${MISP_ADMIN_PASSWORD:-admin_change_me_now}
+      ADMIN_API_KEY: ${MISP_API_KEY:-}
+    ports:
+      - "127.0.0.1:8443:443"
+    volumes:
+      - misp-gpg:/var/www/MISP/.gnupg
+      - misp-certs:/etc/ssl/private
+    networks: [soc]
+    healthcheck:
+      test: ["CMD", "curl", "-sk", "https://localhost/users/login"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 180s

@@ -1,0 +1,19 @@
+# Playbook SOAR : reponse a un tunnel DNS suspect (Phase 4 D-4.1).
+# Declenche par la regle dns_tunneling (statut experimental, validation requise).
+id: block_dns_tunneling
+name: "Analyse tunnel DNS"
+description: "Marque l'incident en investigation, notifie l'analyste SOC pour verification manuelle avant blocage (rule experimental, faux positifs possibles)."
+enabled: true
+trigger: auto
+requires_approval: true
+steps:
+  - action: set_status
+    params:
+      status: TRIAGED
+  - action: set_status
+    params:
+      status: INVESTIGATING
+  - action: notify
+    params:
+      channel: dashboard
+      level: critical

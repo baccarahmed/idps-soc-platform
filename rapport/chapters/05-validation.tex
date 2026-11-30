@@ -1,0 +1,313 @@
+\chapter{Validation}\label{chap:validation}
+
+La validation est organisée autour d'une distinction méthodologique stricte entre ce que le code garantit par construction, ce que les tests exécutés démontrent effectivement et ce qui ne peut être affirmé qu'après un déploiement en environnement cible. Ce chapitre présente le protocole reproductible mis en œuvre, les résultats fonctionnels obtenus sur la chaîne de rejeu, les métriques du composant d'apprentissage automatique, les observations de latence disponibles, puis une discussion critique des limites qui empêchent de transformer ces résultats en preuve de sécurité opérationnelle.
+
+\section{Protocole expérimental}
+
+\subsection{Jeu de données annoté et scénarios}
+
+Le jeu de données de référence est composé d'un fichier de capture \texttt{data/pcap/demo\_traffic.pcap} et de son annotateur \texttt{data/pcap/ground\_truth.json}, généré le 17 novembre 2026. Il contient $2\,030$ paquets répartis en sept scénarios étiquetés (\cref{tab:ground-truth}) : un scénario de trafic bénin et six scénarios d'attaque. L'hôte cible est \texttt{192.0.2.10}. Toutes les adresses appartiennent aux blocs de documentation \texttt{192.0.2.0/24}, \texttt{198.51.100.0/24} et \texttt{203.0.113.0/24}, définis par la RFC 5737 \citep{rfc5737} : elles ne sont pas routables sur l'Internet public et aucun paquet du jeu de données n'atteint un système tiers. Le scénario bénin utilise quatre clients distincts, tandis que les scénarios d'attaque sont attribués à des sources dédiées, ce qui permet de contrôler séparément le rappel et le taux de faux positifs.
+
+\begin{table}[htbp]
+\centering
+\caption{Scénarios annotés du jeu de référence \texttt{ground\_truth.json}. Les valeurs de la colonne « Observation » sont celles vérifiées par les tests de rejeu, pas des volumes de détections inventés.}
+\label{tab:ground-truth}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.7cm}
+>{\raggedright\arraybackslash}p{3.1cm}
+>{\raggedright\arraybackslash}p{2.5cm}
+>{\raggedright\arraybackslash}p{3.3cm}
+>{\raggedright\arraybackslash}X@{}}
+\toprule
+Scénario & Attendu & Source & Volume et fenêtre & Observation (rejeu) \\
+\midrule
+\texttt{trafic\_benin} & \texttt{Normal Traffic}, Info, min.\ 0 & \texttt{203.0.113.10}--\texttt{13} & HTTP/HTTPS, SSH, DNS ; aucune alerte & $0$ faux positif \\
+\texttt{syn\_flood} & \texttt{SYN Flood}, High, min.\ 1 & \texttt{198.51.100.66} & $800$ SYN à $100$~pps vers le port $3389$ & détecté \\
+\texttt{port\_scan} & \texttt{Scan de Ports}, Medium, min.\ 1 & \texttt{198.51.100.77} & $20$ ports consécutifs en $10$~s & détecté \\
+\texttt{udp\_flood} & \texttt{UDP Flood}, High, min.\ 1 & \texttt{198.51.100.88} & $700$ paquets UDP sans connexion & détecté \\
+\texttt{arp\_spoofing} & \texttt{ARP Spoofing}, Critical, min.\ 1 & \texttt{192.0.2.10} & deux adresses MAC annoncées successivement & détecté, Critical \\
+\texttt{dns\_exfiltration} & \texttt{Exfiltration par DNS}, High, min.\ 1 & \texttt{198.51.100.55} & $150$ requêtes en $60$~s, seuil $100$ & détecté \\
+\texttt{dns\_tunneling} & \texttt{Tunnel DNS suspect}, Critical, min.\ 1 & \texttt{198.51.100.55} & $40$ requêtes à sous-domaine long ou \texttt{TXT} & détecté \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le champ \texttt{min\_detections} vaut $0$ pour le trafic bénin et $1$ pour chaque attaque. Cette valeur n'est pas exploitée comme un minimum numérique par la fonction de scoring globale de \texttt{scripts/ingest\_replay.py} : une seule occurrence d'un libellé suffit à marquer l'attaque comme détectée. Cette fragilité, recensée sous l'identifiant F-25, est explicitement prise en compte dans l'interprétation des résultats (voir la discussion). Les tests de non-régression utilisent par ailleurs un pcap temporaire généré avec des volumes réduits mais supérieurs aux seuils, notamment $120$ exfiltrations DNS au lieu des $150$ du fichier livré ; le test dédié aux fichiers effectivement distribués s'exécute, lui, sur \texttt{demo\_traffic.pcap} et \texttt{ground\_truth.json}.
+
+\subsection{Chaîne de rejeu et séparation des rôles}
+
+Le rejeu est assuré par \texttt{scripts/ingest\_replay.py}, qui lit le pcap avec le lecteur en flux de Scapy \citep{scapy} et appelle exactement le chemin de code utilisé en capture live :
+
+\begin{center}
+\texttt{pcap $\to$ extract\_packet\_data $\to$ DetectionEngine.analyze\_packet}.
+\end{center}
+
+La seule différence porte sur l'origine de l'horodatage. En capture live, l'horodatage est pris à l'instant de la lecture ; en rejeu, il est fixé à \texttt{float(pkt.time)}, c'est-à-dire à l'horodatage inscrit dans le paquet. Ce choix est indispensable : utiliser l'heure de lecture contracterait toutes les fenêtres glissantes sur quelques centièmes de seconde et aucun seuil temporel ne serait franchissable de manière fiable. Le paramètre \texttt{--speed} permet soit un rejeu aussi rapide que possible (\texttt{0}, mode par défaut de la démonstration), soit un cadencement proche du temps réel (\texttt{1.0}) ; l'option \texttt{--limit} borne le nombre de paquets traités. La remontée vers le SOC via \texttt{--soc-url} est best-effort et non bloquante, et l'API locale de blocage n'est démarrée que si une clé est fournie, avec une liaison par défaut sur l'interface de bouclage.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, align=center, font=\small, inner sep=6pt},
+  bank/.style={box, fill=gray!10, text width=2.8cm, minimum height=1.8cm},
+  agent/.style={box, fill=sevInfo!10, draw=sevInfo!60, text width=2.8cm, minimum height=1.1cm},
+  soc/.style={box, fill=sevLow!10, draw=sevLow!60, text width=2.9cm, minimum height=1.8cm},
+  score/.style={box, fill=sevMedium!12, draw=sevMedium!60, text width=2.7cm, minimum height=1.8cm},
+  arr/.style={-{Latex[length=2mm]}, draw=gray!70}
+]
+\node[bank] (pcap) at (0,0)
+  {Banque pcap\\{\small \texttt{demo\_traffic.pcap}}\\[1pt]{\small \texttt{ground\_truth.json}}\\[1pt]{\small $2\,030$ paquets}};
+\node[agent] (a1) at (3.6,1.8) {agent-1\\{\small trafic bénin}};
+\node[agent] (a2) at (3.6,0) {agent-2\\{\small scénarios d'attaque}};
+\node[agent] (a3) at (3.6,-1.8) {agent-3\\{\small rejeu et analyse}};
+\node[draw,dotted,inner sep=7pt,fit=(a1)(a2)(a3),label=above:{\small trois processus distincts}] (agents) {};
+\node[soc] (soc) at (7.5,0)
+  {SOC\\{\small corrélation, incidents}\\[1pt]{\small SOAR et audit}\\[1pt]{\small FastAPI, Redis, TimescaleDB}};
+\node[score] (score) at (11.1,0)
+  {Scoring\\{\small rappel par scénario}\\[1pt]{\small faux positifs}\\[1pt]{\small traçabilité incident}};
+\draw[arr] (pcap.east) -- (a1.west);
+\draw[arr] (pcap.east) -- (a2.west);
+\draw[arr] (pcap.east) -- (a3.west);
+\draw[arr] (agents.east) -- node[above,font=\scriptsize]{\small détections} (soc.west);
+\draw[arr] (soc.east) -- node[above,font=\scriptsize]{\small alertes, incidents} (score.west);
+\draw[arr,dashed] (a3.south east) .. controls (6.5,-2.7) and (10.0,-2.7) .. node[below,font=\scriptsize]{\small détections $+$ vérité terrain} (score.south);
+\end{tikzpicture}
+\caption{Protocole de rejeu : la banque pcap alimente trois agents aux rôles séparés, le SOC assure la corrélation et le scoring compare les détections à la vérité terrain. Le scoring de rappel est calculé localement par le script de rejeu ; le SOC fournit la traçabilité des alertes et des incidents.}
+\label{fig:scenarios}
+\end{figure}
+
+Trois rôles sont volontairement séparés dans la démonstration (\cref{fig:scenarios}) : \texttt{agent-1} génère le trafic bénin, \texttt{agent-2} génère les scénarios d'attaque et \texttt{agent-3} analyse l'ensemble et alimente la base ainsi que le tableau de bord. Ces rôles correspondent à des processus distincts lancés par Compose. Cette séparation évite qu'un même agent soit à la fois source du trafic et observateur de sa propre activité, ce qui rendrait la corrélation croisée vide de sens. En pratique, \texttt{--agent-id} porte l'identité dans les événements ; cette identité reste fournie par le client, ce qui constitue une limite de confiance documentée (F-04) même si elle n'est pas au cœur du protocole décrit ici.
+
+\subsection{Règles d'engagement}
+
+Les essais sont conduits sur une infrastructure contrôlée par le projet, jamais contre un tiers. Le générateur de scénarios \texttt{scripts/scenario\_attaque\_vm.py} impose plusieurs garde-fous : option \texttt{--confirm-lab} obligatoire, mode \texttt{--dry-run} par défaut et \texttt{--apply} requis pour toute émission, cible limitée à une plage privée sauf autorisation explicite, plafonds sur le nombre de ports, le nombre de paquets et le débit (\texttt{--max-ports}, \texttt{--count}, \texttt{--pps}), et confirmation supplémentaire \texttt{--confirm-impact} pour le scénario de faux drapeau. Aucune attaque réelle n'a été lancée au cours de la revue : seuls le rejeu déterministe, les tests unitaires, les tests d'intégration et les simulations locales ont été utilisés. La durée et le débit sont bornés, afin d'éviter toute dégradation prolongée d'un service, conformément aux recommandations de planification de tests d'intrusion \citep{nist80061} et aux mesures de prévention des configurations courantes \citep{cisv8}. Le scénario VM/pfSense décrit dans la documentation est un protocole à exécuter ultérieurement, pas un résultat acquis (voir la discussion).
+
+\section{Validation fonctionnelle}
+
+\subsection{Périmètre exact de la preuve par test}
+
+Le test de bout en bout \texttt{tests/unit/test\_replay\_e2e.py} constitue la pièce centrale de la validation fonctionnelle. Il génère un pcap temporaire à partir du générateur du projet, puis exécute le moteur réel sur les deux jeux : le pcap généré et les fichiers livrés dans \texttt{data/pcap/}. Le moteur de prévention y est remplacé par un double inerte : aucun test ne modifie le pare-feu de la machine qui l'exécute. Le composant ML est également neutralisé dans ce test, afin que le scoring mesure spécifiquement les signatures déterministes. Les assertions portent sur le nombre de paquets lus ($2\,030$ dans le pcap construit par le test, comme dans le fichier livré), sur le rappel complet des six attaques annotées, sur l'absence de toute alerte pour les quatre clients bénins, sur la sévérité \texttt{Critical} de l'usurpation ARP, sur l'étalement temporel du pcap généré (plus de $20$~s) et sur la traversée de plusieurs fenêtres de $5$~s par le flot SYN.
+
+Ce que ce test démontre est précis : le chemin de rejeu lit intégralement le pcap, l'extraction produit des champs exploitables, le moteur de détection lève les six familles d'attaque attendues et ne lève aucune alerte sur le trafic bénin. Ce qu'il ne démontre pas est tout aussi important : il ne prouve ni une capture réseau live, ni la corrélation SOC des événements, ni l'application effective d'un blocage, ni la sécurité de l'instance active. Le test \texttt{test\_detections\_come\_from\_expected\_source\_ips} vérifie l'attribution des sources sur le pcap généré ; la fonction de scoring globale, elle, ne la vérifie pas (F-25).
+
+\subsection{Scénarios réseau}
+
+\begin{description}[leftmargin=!,labelwidth=3.2cm,style=nextline]
+\item[SYN flood.] Le scénario annoté envoie $800$ segments SYN à environ $100$~paquets par seconde vers le port $3389$, soit un volume largement supérieur au seuil de $100$ SYN en $5$~s du détecteur d'agent. Le rejeu produit bien une alerte \texttt{SYN Flood} de sévérité \texttt{High} attribuée à \texttt{198.51.100.66}, sur une fenêtre qui couvre plusieurs périodes de $5$~s. La règle SOC \texttt{syn\_flood}, elle, exige $100$ événements en $10$~s : la différence de fenêtre et le cooldown d'émission empêchent le chemin capteur--SOC d'atteindre cette règle, comme détaillé plus loin (F-07, F-21).
+\item[Scan de ports.] Le scénario touche $20$ ports consécutifs depuis \texttt{198.51.100.77}. Le détecteur compte les ports de destination uniques sur $10$~s et le rejeu lève une alerte \texttt{Scan de Ports} de sévérité \texttt{Medium}. La sévérité \texttt{Medium} est inférieure au seuil \texttt{INCIDENT\_MIN\_SEVERITY=High} : la reconnaissance est donc détectée sans ouvrir d'incident automatique. Ce choix de politique est conforme au code et documenté dans le scénario VM ; il n'est pas un défaut de corrélation.
+\item[UDP flood.] Les $700$ datagrammes UDP sans connexion de \texttt{198.51.100.88} franchissent le seuil local de $500$ paquets en $5$~s. L'alerte \texttt{UDP Flood} est \texttt{High}. Côté SOC, la règle \texttt{udp\_flood} demande $100$ événements en $5$~s : le même phénomène est donc classé différemment selon le chemin d'ingestion, ce qui constitue l'un des écarts recensés en F-21.
+\item[ARP spoofing.] Le scénario annonce successivement l'IP \texttt{192.0.2.10} avec deux adresses MAC distinctes. Le rejeu produit une alerte \texttt{ARP Spoofing} de sévérité \texttt{Critical}, ce que le test vérifie explicitement. En revanche, la capture live exclut le trafic broadcast dans son filtre : la même attaque n'est pas nécessairement visible depuis l'agent live dans la configuration actuelle (F-16, partiellement corrigé). La preuve obtenue est donc une preuve de rejeu, pas une preuve de capture.
+\item[Exfiltration par DNS.] Le scénario injecte $150$ requêtes depuis \texttt{198.51.100.55} vers un résolveur externe annoté dans le pcap, au-dessus du seuil de $100$ requêtes en $60$~s. L'alerte \texttt{Exfiltration par DNS} est \texttt{High}. Le test de rejeu sur les fichiers livrés confirme la détection. La remontée d'événements individuels reste toutefois limitée par le cooldown de $60$~s (F-07), de sorte que la règle SOC frequency à $100$ événements n'est pas atteinte par le seul capteur.
+\item[Tunnel DNS.] Quarante requêtes à sous-domaine long ou de type \texttt{TXT} depuis la même source produisent une alerte \texttt{Tunnel DNS suspect} de sévérité \texttt{Critical}. Après correction F-16, les types Scapy numériques sont normalisés et la branche \texttt{TXT} exige $16$ requêtes en $60$~s afin de limiter les faux positifs sur du \texttt{TXT} légitime. La règle SOC \texttt{dns\_tunneling} demande pour sa part $50$ événements en $60$~s : un signal local unique ne suffit donc pas à déclencher la corrélation, même si l'alerte locale est correcte. Aucune analyse d'entropie, de NXDOMAIN ou de domaine n'est réalisée dans ce périmètre.
+\end{description}
+
+Ces résultats sont cohérents avec les huit détecteurs décrits dans le chapitre précédent, mais ils ne couvrent pas tous les chemins : le balisage C2, par exemple, est exercé par des tests unitaires distincts sur la régularité des intervalles, avec un coefficient de variation seuillé à $0{,}35$, et non par le jeu \texttt{ground\_truth.json}. Un balisage avec jitter dépasse ce seuil et échappe à la détection : cet angle mort est conforme au code et documenté, mais non mesuré en environnement cible.
+
+\subsection{Scénarios de plan de contrôle : SSH et chaîne APT}
+
+Le brute-force SSH n'appartient pas au pcap : il est injecté par le plan de contrôle de l'API ou par des journaux système. La règle \texttt{ssh\_bruteforce} exige dix échecs d'authentification en $60$~s depuis une même source ; le scénario de référence envoie douze événements \texttt{ssh\_auth\_failure} répartis sur $30$~s. Les tests \texttt{test\_correlation\_engine.py}, \texttt{test\_generator.py} et \texttt{test\_pipeline\_e2e.py} vérifient la chaîne génération $\to$ corrélation $\to$ incident $\to$ SOAR avec des doubles de stockage et d'effecteurs : six exécutions de playbook sont enregistrées pour deux sources et trois salves, avec des identifiants d'incident croissants. Ces tests prouvent la logique de corrélation et d'ordonnancement, pas l'exécution d'une règle pare-feu.
+
+La chaîne APT est une règle de type \texttt{sequence} chargée depuis \texttt{soc\_platform/config/rules/apt\_data\_exfil.yaml}. Elle exige, depuis une même \texttt{src\_ip} et dans une fenêtre globale de $1\,800$~s, l'ordre \texttt{port\_scan} puis \texttt{syn\_flood} puis \texttt{arp\_spoofing}, avec une sévérité \texttt{Critical} et le playbook \texttt{block\_apt\_chain}. Le test moteur charge les règles YAML livrées et vérifie le déclenchement de la séquence dans l'ordre, ainsi que le comportement hors fenêtre. Deux réserves s'imposent. D'une part, le pcap livré répartit les attaques sur trois sources distinctes : la règle APT n'est pas exercée par le rejeu de démonstration (F-21, F-22). D'autre part, l'identité \texttt{agent\_id} étant acceptée telle quelle dans le payload (F-04), une chaîne répartie sur trois agents peut être forgée par un seul émetteur : la corrélation multi-capteurs est fonctionnelle sur le plan algorithmique, mais son origine n'est pas authentifiée dans la configuration active.
+
+\subsection{Traçabilité alerte, incident, action SOAR et blocage}
+
+La traçabilité est structurée en quatre étapes observables dans le code et dans les tests. Une règle qui franchit son seuil produit une alerte porteuse de \texttt{rule\_id}, de sévérité, de source, de techniques MITRE \citep{mitreattack} et d'un \texttt{playbook\_id}. Le pipeline persiste les événements dans l'hypertable \texttt{events}, ouvre un incident dont l'état initial est \texttt{NEW}, puis transmet l'alerte au SOAR. Le planificateur \texttt{soc\_platform/soar/playbook.py} résout les actions : \texttt{block\_ip}, \texttt{set\_status} et \texttt{notify}. Les transitions \texttt{TRIAGED}, \texttt{INVESTIGATING} et \texttt{CONTAINED} sont vérifiées par les tests comme conformes au graphe d'états des incidents. Enfin, chaque étape est journalisée dans la table d'audit \texttt{actions}, tandis que les changements d'état d'incident sont conservés dans \texttt{incident\_transitions}. Le jeu de tests \texttt{test\_soar\_playbook.py} vérifie l'ordre des actions, la présence de cinq lignes d'audit et le drapeau \texttt{human\_approved}.
+
+Depuis la correction F-03, un playbook déclaré \texttt{requires\_approval: true} ne déclenche pas d'appel effecteur immédiat. Le blocage est inscrit en attente dans \texttt{blocked\_ips}, avec \texttt{human\_approved=False} dans l'audit, et l'approbation explicite par un rôle autorisé déclenche seule l'appel à l'agent. Le garde-fou \texttt{is\_blockable\_ip()} refuse les adresses de bouclage, link-local, multicast ou invalides avant toute écriture (F-15, partiel). Le test de tranche verticale utilise un effecteur fictif qui renvoie \texttt{block\_ip} réussi : il prouve l'ordonnancement et l'audit, pas l'état réel du pare-feu. En l'absence d'approbation, l'absence de blocage actif est le comportement attendu et ne doit pas être interprété comme une défaillance.
+
+La suite de validation rapporte $413$ fonctions \texttt{test\_*} déclarées et jusqu'à $419$ tests exécutés selon les documents de validation, auxquels s'ajoutent $36$ tests frontend. Ces effectifs attestent une couverture de non-régression fonctionnelle substantielle. Ils ne constituent pas, à eux seuls, une preuve de sécurité : la qualité probante d'un test dépend de ce qu'il exécute réellement, question traitée dans la discussion à propos de F-27.
+
+\section{Résultats de détection et métriques d'apprentissage}
+
+\subsection{Protocole d'entraînement}
+
+Le composant d'apprentissage a été entraîné à partir du jeu public UNSW-NB15 \citep{moustafa2015}. Le fichier brut livré contient $82\,332$ lignes. L'adaptateur \texttt{agent/dataset\_adapter.py} convertit les colonnes natives en quinze caractéristiques attendues par \texttt{MLEnsemble}, dérive les grandeurs absentes, code le binaire normal/attaque et applique un échantillonnage stratifié à $2\,000$ lignes, soit $1\,000$ échantillons par classe. L'heure absente du jeu public est remplacée par une valeur neutre de midi. Le modèle combine un RandomForest calibré \citep{breiman2001} et un Isolation Forest, avec un score de confiance pondéré puis seuillé à $0{,}75$, et est exporté au format ONNX \citep{onnx} avec vérification d'intégrité HMAC. Le rapport d'efficacité est publié par \texttt{GET /ml/status} et restitué dans l'interface après la fin de l'entraînement.
+
+\begin{table}[htbp]
+\centering
+\caption{Résultats d'entraînement et d'exploitation du composant ML. Les quatre premières lignes sont les métriques calculées sur l'échantillon équilibré de $2\,000$ lignes ; les trois dernières décrivent le coût d'inférence et la politique de cache.}
+\label{tab:resultats-ml}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.0cm}p{2.2cm}X@{}}
+\toprule
+Grandeur & Valeur & Portée \\
+\midrule
+Exactitude & $0{,}8725$ & échantillon équilibré UNSW-NB15 \\
+Précision & $0{,}8984$ & échantillon équilibré UNSW-NB15 \\
+Rappel & $0{,}8725$ & échantillon équilibré UNSW-NB15 \\
+F1 & $0{,}8704$ & échantillon équilibré UNSW-NB15 \\
+Durée d'entraînement & $122{,}37$~s & mesure rapportée après calibrage \\
+Échantillons & $2\,000$ & $1\,000$ normaux, $1\,000$ attaques \\
+Inférence & $\approx 114$~ms & valeur approximative documentée \\
+Cache de score & $10$~s & durée de vie par adresse source \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  bar width=14pt,
+  width=0.88\linewidth,
+  height=6.0cm,
+  symbolic x coords={Exactitude,Precision,Rappel,F1},
+  xtick=data,
+  xticklabels={Exactitude,Précision,Rappel,F1},
+  ymin=0,
+  ymax=1.05,
+  ytick={0,0.25,0.5,0.75,1},
+  ylabel={valeur},
+  grid=major,
+  grid style={dotted,gray!30},
+  enlarge x limits=0.3,
+  tick label style={font=\footnotesize}
+]
+\addplot[fill=sevLow!70,draw=sevLow] coordinates {
+  (Exactitude,0.8725)
+  (Precision,0.8984)
+  (Rappel,0.8725)
+  (F1,0.8704)
+};
+\node[anchor=south,font=\footnotesize] at (axis cs:Exactitude,0.8925) {$0{,}8725$};
+\node[anchor=south,font=\footnotesize] at (axis cs:Precision,0.9184) {$0{,}8984$};
+\node[anchor=south,font=\footnotesize] at (axis cs:Rappel,0.8925) {$0{,}8725$};
+\node[anchor=south,font=\footnotesize] at (axis cs:F1,0.8904) {$0{,}8704$};
+\end{axis}
+\end{tikzpicture}
+\caption{Métriques d'évaluation du modèle calibré sur l'échantillon équilibré UNSW-NB15 de $2\,000$ échantillons. Les valeurs sont reprises telles qu'elles figurent dans le rapport d'entraînement.}
+\label{fig:metriques-ml}
+\end{figure}
+
+\subsection{Interprétation statistique et limites internes}
+
+Les quatre métriques reportées dans \cref{tab:resultats-ml} et \cref{fig:metriques-ml} doivent être lues avec les précautions imposées par leur protocole de mesure. L'échantillon est volontairement équilibré : la prévalence artificielle de l'attaque y est de $50\,\%$. La précision de $0{,}8984$ mesure donc la capacité du modèle à discriminer deux classes également représentées, et non la probabilité qu'une alerte soit une vraie attaque dans un trafic opérationnel où les attaques sont rares. Ce biais est exactement celui que décrit le sophisme de la base-rate fallacy \citep{axelsson2000} : à prévalence faible, même un taux de faux positifs modeste peut rendre la majorité des alertes non pertinentes pour l'analyste. Le rapport ne publie pas de mesure de précision à prévalence réaliste ; aucune extrapolation n'est donc admissible.
+
+Le second biais est celui du monde clos \citep{sommer2010}. Le modèle est entraîné sur un jeu public dont la distribution ne reflète ni les protocoles internes de l'organisation, ni les variantes d'attaque non représentées dans UNSW-NB15. La composante Isolation Forest peut signaler des points statistiquement atypiques, mais rien dans ces métriques ne démontre une capacité de détection de véritables attaques inconnues : le jeu d'évaluation ne contient pas d'échantillons zéro-day étiquetés. L'affirmation selon laquelle l'ensemble couvre les anomalies inconnues reste donc une propriété de conception, pas un résultat expérimental.
+
+Deux constats internes aggravent cette réserve. Le constat F-17 signale que le cache de score dure $10$~s et qu'une rafale courte survenant juste après une évaluation bénigne n'est pas réévaluée pour l'exposition du score, alors même que les structures d'état \texttt{bytes\_by\_ip}, \texttt{flags\_by\_ip} et \texttt{ml\_score\_cache} ne sont pas purgées. Le test \texttt{test\_ml\_score\_cache.py} prouve que le score est réutilisé sans inférence supplémentaire pendant la durée de vie du cache et qu'une évaluation ML complète n'est pas court-circuitée par ce cache : il ne prouve pas l'absence de contournement dans un scénario de trafic réel. Le constat F-23 signale la coexistence des contrats à $11$ et $15$ caractéristiques, un encodage strictement binaire sans classe dédiée au DGA, au balisage C2 ou au brute-force, la valeur figée de \texttt{hour\_of\_day} dans l'adaptateur UNSW-NB15 et un sous-modèle de balisage déclaré entraîné sans données. Les tests d'adaptation, de rapport et d'intégrité HMAC vérifient la mécanique de bout en bout du score ; ils ne valident pas la pertinence opérationnelle des prédictions.
+
+En production, le signal ML est absent de l'indicateur de menace et fait l'objet d'un avertissement explicite. La recette du 27 novembre 2026 relève un indicateur à $51{,}6/100$ de niveau « Élevé », une confiance de $0{,}85$, une somme des contributions égale au score et une couverture MITRE de $25\,\%$ ($5$ techniques sur $20$). Un signal absent n'est jamais interprété comme un signal rassurant : la confiance est réduite en conséquence. Ces éléments confirment que la valeur du modèle est aujourd'hui celle d'un signal pondéré parmi d'autres, et non d'un oracle de décision.
+
+\section{Performance et latence}
+
+\subsection{Rejeu et contrainte de temps}
+
+Le test \texttt{test\_replay\_is\_fast\_without\_sleeping} impose que le rejeu à vitesse maximale de $2\,030$ paquets reste inférieur à $5$~s. C'est une borne contractuelle vérifiée par un test, pas une durée moyenne publiée avec un intervalle de confiance. Le lecteur en flux du pcap évite de charger l'intégralité du fichier en mémoire, et le cadencement optionnel n'est pas activé dans ce mode. La mise en cache du score ML sur $10$~s contribue à respecter cette borne en évitant une inférence d'environ $114$~ms à chaque paquet. Aucune mesure de débit soutenu ni de concurrence entre agents n'a été publiée : le résultat doit être compris comme une validation de la boucle de démonstration, non comme un benchmark de production.
+
+\subsection{Latence du stockage de l'indicateur}
+
+La recette analyste du 27 novembre 2026 rapporte une latence médiane de $82$~ms pour le store de l'indicateur, mesurée sur cinq appels. Comme le montre \cref{fig:latence}, cette mesure est volontairement distinguée de la borne de rejeu : la première est une valeur observée sur un échantillon très réduit, la seconde est un seuil de test et non une durée relevée. Aucun percentile supérieur, aucune dispersion et aucune mesure sous charge concurrente ne sont disponibles. Il serait donc abusif de transformer ces deux nombres en engagement de service.
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}{0.48\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  bar width=18pt,
+  width=\linewidth,
+  height=5.0cm,
+  symbolic x coords={Store,Inference},
+  xtick=data,
+  xticklabels={Store,Inférence},
+  ymin=0,
+  ymax=140,
+  ytick={0,40,80,120},
+  ylabel={latence (ms)},
+  grid=major,
+  grid style={dotted,gray!30},
+  tick label style={font=\footnotesize}
+]
+\addplot[fill=sevInfo!60,draw=sevInfo] coordinates {(Store,82) (Inference,114)};
+\node[anchor=south,font=\footnotesize] at (axis cs:Store,84) {$82$};
+\node[anchor=south,font=\footnotesize] at (axis cs:Inference,116) {$\approx 114$};
+\end{axis}
+\end{tikzpicture}
+\par{\small (a) Valeurs relevées ou documentées}
+\end{minipage}\hfill
+\begin{minipage}{0.48\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar,
+  width=\linewidth,
+  height=5.0cm,
+  symbolic y coords={Rejeu},
+  ytick=data,
+  yticklabels={Rejeu $2\,030$ paquets},
+  xmin=0,
+  xmax=5500,
+  xtick={0,1000,2000,3000,4000,5000},
+  xlabel={durée (ms)},
+  grid=major,
+  grid style={dotted,gray!30},
+  scaled x ticks=false,
+  tick label style={font=\footnotesize}
+]
+\addplot[fill=gray!20,draw=gray,dashed] coordinates {(5000,Rejeu)};
+\node[anchor=east,font=\footnotesize,align=right] at (axis cs:4900,Rejeu) {$< 5\,000$~ms\\(borne de test)};
+\end{axis}
+\end{tikzpicture}
+\par{\small (b) Borne supérieure, non une mesure}
+\end{minipage}
+\caption{Latences disponibles. À gauche, médiane du store sur cinq appels et coût d'inférence approximatif. À droite, limite supérieure imposée au rejeu par le test : la barre grise matérialise la borne, pas une durée observée.}
+\label{fig:latence}
+\end{figure}
+
+\subsection{Portée des observations de performance}
+
+Trois précisions encadrent ces chiffres. Premièrement, la latence médiane du store est calculée sur cinq appels seulement : elle indique un ordre de grandeur compatible avec une consultation interactive, sans garantir la stabilité de la réponse. Deuxièmement, le coût d'inférence approximatif est une valeur documentée dans le rapport ML, mesurée sur le modèle calibré ; il ne reflète pas le coût d'une inférence sous concurrence ni les variations liées à la taille des caractéristiques. Troisièmement, le seuil de rejeu de $5$~s est une condition de non-régression : son respect valide que le rejeu ne dort pas proportionnellement au trafic enregistré dans le pcap, rien de plus. L'absence de mesure de latence de bout en bout capture $\to$ SOC $\to$ UI est une lacune expérimentale explicite, puisque le chemin live n'a pas été exécuté.
+
+\section{Discussion et limites expérimentales}
+
+\subsection{Trois niveaux de preuve}
+
+Il convient de classer chaque affirmation selon l'un des trois régimes suivants. Est « conforme au code » toute propriété vérifiable par lecture du source ou des fichiers YAML, indépendamment de son exécution : c'est le cas des seuils désynchronisés, du cooldown de $60$~s, des défauts du générateur, de la logique de scoring clément et de la configuration active d'authentification. Est « prouvé par test » toute propriété pour laquelle un test exécuté exerce réellement le chemin concerné : détection des six familles en rejeu, absence de faux positifs sur le trafic bénin, réutilisation du score ML pendant son TTL, ordonnancement des actions SOAR avec audit, transitions d'incident, somme des contributions de l'indicateur égale au score. Est « prouvé en environnement cible » une propriété validée sur la VM, le pare-feu pfSense et la capture live avec le code effectivement déployé : aucune des phases de validation décrites dans ce chapitre n'atteint ce niveau.
+
+Cette distinction n'est pas une précaution rhétorique. Le code de l'API unifie désormais authentification, contrôle de rôle et protection CSRF, et des tests récents exercent le véritable objet \texttt{create\_app()}. L'instance active demeure toutefois en configuration \texttt{AUTH\_DISABLED=true} et \texttt{APP\_ENV=development} (F-01) : dans cette configuration, les contrôles sont court-circuités et les endpoints de lecture comme d'écriture restent accessibles sans clé. Les tests qui forcent \texttt{auth\_disabled=False} ne couvrent pas l'état réellement exposé. De même, les $72$ tests adversariaux rapportés comme \texttt{PASS} ne doivent pas être lus comme une preuve de sécurité de l'instance active (F-27) : plusieurs d'entre eux sont des répliques de source ou des assertions textuelles. Par exemple, une réplique FastAPI pose un cookie \texttt{Secure} en dur alors que le serveur réel le désactive en développement ; une autre réimplémente \texttt{verify\_csrf} au lieu d'appeler l'implémentation déployée ; d'autres se contentent de rechercher une chaîne exacte dans le code. La correction partielle F-27 ajoute des tests réels, mais elle ne remplace pas les anciennes répliques et ne modifie pas la configuration active.
+
+Les limites retenues sont récapitulées dans \cref{tab:limitations}.
+
+\begin{table}[htbp]
+\centering
+\caption{Limites expérimentales retenues. Le niveau de preuve indique ce qui est réellement établi, et non ce qui serait souhaitable.}
+\label{tab:limitations}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.5cm}
+>{\raggedright\arraybackslash}p{4.6cm}
+>{\raggedright\arraybackslash}p{2.7cm}
+>{\raggedright\arraybackslash}X@{}}
+\toprule
+Identifiant & Constat & Niveau de preuve & Incidence sur la validation \\
+\midrule
+F-07 & Cooldown de $60$~s par paire (source, type) face à des règles frequency à $100$ événements & Conforme au code & Le chemin capteur $\to$ SOC ne peut pas déclencher certaines règles ; l'injection directe le peut \\
+F-12 & Les agents Docker rejouent un pcap et ne sniffent pas le réseau & Conforme au code, testé en rejeu & Aucune preuve de capture live depuis la VM attaquante \\
+F-21 & Seuils désynchronisés : UDP $500$ agent / $100$ SOC en $5$~s, SYN $100$ agent en $5$~s / $100$ SOC en $10$~s, tunnel $1$ agent / $50$ SOC & Conforme au code et aux YAML & Une même attaque est signalée ou ignorée selon le chemin ; la chaîne APT n'est pas exercée par le pcap \\
+F-22 & Défauts CLI du générateur à zéro pour DNS, \texttt{--out} attendu comme répertoire, APT sur trois sources & Conforme au code & Une régénération par défaut rendrait \texttt{ground\_truth.json} faux \\
+F-25 & \texttt{min\_detections} non utilisé comme minimum et IP attaquantes non vérifiées par le scoring global & Conforme au code ; contrôle partiel dans le test & Un score de rejeu vert peut masquer une mauvaise attribution \\
+F-27 & $72$ tests adversariaux \texttt{PASS} dont plusieurs répliques ou greps & Conforme au code ; nouveaux tests réels ajoutés & Tableau vert non probant pour la sécurité de l'instance active \\
+BNF08 & Procédure VM/pfSense documentée mais non exécutée dans ce workspace & Protocole uniquement & Aucune preuve en environnement cible : capture live, syslog distant et effet pare-feu restent à valider \\
+F-01 & Authentification désactivée et environnement de développement sur l'instance active & Conforme au code et à la configuration exposée & Contrôles court-circuités ; les tests avec authentification forcée ne couvrent pas l'état réel \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Analyse des limites}
+
+Le défaut le plus structurant pour la validation fonctionnelle est la combinaison de F-07 et F-21. Le détecteur d'agent émet une alerte par source et par type toutes les $60$~s ; or les règles SOC \texttt{syn\_flood}, \texttt{udp\_flood} et \texttt{dns\_tunneling} attendent respectivement $100$ événements en $10$~s, $100$ en $5$~s et $50$ en $60$~s. Un capteur unique ne peut donc pas produire le volume d'événements requis par la corrélation. Les tests qui montrent un incident SSH ou une chaîne APT injectent directement des événements dans le pipeline : ils démontrent le moteur de corrélation, pas la remontée depuis la signature. La correction consiste soit à remonter les événements bruts en plus des alertes, soit à abaisser les seuils SOC, soit à supprimer le cooldown pour la remontée tout en le conservant pour l'affichage local. Tant que ce choix n'est pas appliqué, la phrase « le SOC corréle les détections SYN en incident » est inexacte pour le chemin capteur.
+
+La fragilité du jeu de données (F-22) et la clémence du scoring (F-25) constituent le second couple de limites. Les valeurs par défaut \texttt{--dns-exfil 0} et \texttt{--dns-tunnel 0} du générateur ne correspondent pas au fichier livré, qui contient $150$ exfiltrations et $40$ tunnels ; une régénération sans paramètres explicites invaliderait la vérité terrain. L'option \texttt{--out} est interprétée comme un répertoire alors que Compose la passe comme un chemin de fichier. Enfin, la fonction de scoring compare des libellés normalisés mais n'impose pas le nombre minimal de détections et ne vérifie pas globalement la source annoncée. Les tests \texttt{test\_replay\_e2e.py} compensent partiellement ce dernier point sur le pcap généré, mais le résultat affiché par \texttt{ingest\_replay.py} doit être lu comme un indicateur de démonstration, pas comme une métrique de performance de détection certifiée.
+
+La troisième limite porte sur les preuves de sécurité. Les tests de rejeu neutralisent volontairement la prévention pour ne pas modifier le pare-feu de la machine d'exécution ; les tests SOAR utilisent des effecteurs fictifs ; les tests d'API récents exercent \texttt{create\_app()} avec une configuration de test. Aucun de ces dispositifs ne reproduit l'instance active en \texttt{AUTH\_DISABLED=true}. Le scénario VM décrit une série de phases de reconstitution, d'injection d'événements, de corrélation et de vérification des blocages en attente, mais il précise lui-même que la voie syslog est inopérante dans la configuration actuelle et que le script d'injection n'envoie pas encore d'en-tête d'authentification. Le protocole BNF08 (VM SOC, pfSense en syslog distant, VM capteur) reste donc une procédure à exécuter : capture \texttt{docker compose ps}, état \texttt{/health}, schéma OpenAPI, journal des actions SOAR et export de la matrice de conformité. Aucune de ces captures n'est produite dans ce workspace.
+
+\subsection{Perspectives de consolidation}
+
+Quatre actions suffiraient à élever sensiblement le niveau de preuve sans changer d'architecture. Aligner les seuils agent et SOC, ou documenter formellement la relation « $N$ alertes agent pour $1$ événement SOC », rendrait le chemin capteur $\to$ incident mesurable. Rendre les défauts du générateur cohérents avec la vérité terrain, valider le type de \texttt{--out} et rendre le rejeu en lecture seule par défaut supprimerait les faux succès liés à F-22 et F-25. Remplacer les répliques adversariales par des tests exerçant l'application réelle dans la configuration active, puis basculer \texttt{AUTH\_DISABLED=false} et \texttt{APP\_ENV=production} avec des clés régénérées, transformerait un tableau de tests vert en preuve de contrôle. Enfin, exécuter le protocole VM/pfSense après correction de l'ACL syslog et capture des journaux SOAR fournirait la première preuve en environnement cible, aujourd'hui absente.
+
+\section{Conclusion du chapitre}
+
+Le protocole expérimental repose sur un jeu annoté de $2\,030$ paquets et sept scénarios, des blocs d'adresses de documentation non routables \citep{rfc5737} et trois agents aux rôles distincts. Le rejeu partage avec la capture live le chemin d'extraction et d'analyse, tout en conservant l'horodatage des paquets : c'est cette propriété, vérifiable dans \texttt{scripts/ingest\_replay.py}, qui rend les fenêtres temporelles comparables. Les tests exécutés établissent la détection des six familles d'attaque annotées, l'absence d'alerte sur le trafic bénin, la sévérité \texttt{Critical} de l'usurpation ARP, l'ordonnancement alerte $\to$ incident $\to$ action SOAR $\to$ blocage en attente, et le respect de la borne de $5$~s pour le rejeu. Le composant ML atteint une exactitude de $0{,}8725$, une précision de $0{,}8984$, un rappel de $0{,}8725$ et un F1 de $0{,}8704$ sur un échantillon équilibré de $2\,000$ échantillons UNSW-NB15, en $122{,}37$~s, avec une inférence d'environ $114$~ms et un cache de $10$~s.
+
+Ces résultats sont solides dans leur périmètre et faibles hors de celui-ci. La précision mesurée sur un jeu équilibré ne se transpose pas à une prévalence réelle \citep{axelsson2000}, et l'évaluation sur un jeu public ne valide pas la détection d'attaques inconnues dans un environnement fermé \citep{sommer2010}. Surtout, F-07 et F-21 rompent le chemin entre la signature d'agent et la corrélation SOC pour plusieurs familles, F-27 interdit de lire les tests adversariaux comme une preuve de sécurité, F-01 rappelle que l'instance active exécute les contrôles désactivés, et BNF08 rappelle que la VM et pfSense n'ont pas été exercés. La conclusion scientifique est donc celle d'une validation de fidélité fonctionnelle en laboratoire, accompagnée d'une invalidation explicite de toute affirmation de sécurité opérationnelle. Le chapitre suivant poursuit précisément cet objet en analysant les constats de sécurité et leur état de correction au 27 novembre 2026.

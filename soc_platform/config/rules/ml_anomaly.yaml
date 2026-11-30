@@ -1,0 +1,24 @@
+# Regle de correlation : anomalie comportementale detectee par le ML de l'agent.
+# F-08 : la detection etait auparavant normalisee en "unknown" et ignoree par
+# le moteur de correlation. Aucun blocage automatique (faux positifs possibles).
+id: ml_anomaly
+name: "Anomalie comportementale (ML)"
+description: "Score ML de l'agent au-dessus du seuil de confiance : comportement réseau inhabituel necessitant triage analyste."
+enabled: true
+severity: Medium
+type: frequency
+window_seconds: 300
+threshold: 1
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: ml_anomaly
+mitre:
+  - T1589
+playbook: triage_ml_anomaly
+version: "1.0"
+owner: soc-detection
+status: experimental
+fp_rate: "high"

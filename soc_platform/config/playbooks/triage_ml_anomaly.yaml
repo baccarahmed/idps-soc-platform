@@ -1,0 +1,12 @@
+# Reponse SOAR aux anomalies ML : triage uniquement, jamais de blocage automatique.
+id: triage_ml_anomaly
+name: "Triage anomalie ML"
+description: "Notifie l'analyste pour verification du score ML et du contexte réseau (faux positifs frequents)."
+enabled: true
+trigger: auto
+requires_approval: true
+steps:
+  - action: notify
+    params:
+      channel: dashboard
+      level: medium

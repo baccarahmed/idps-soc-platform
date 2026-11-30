@@ -1,0 +1,27 @@
+# ---------------------------------------------------------------------------
+# Playbook SOAR : blocage IP source Port Scan (BF06).
+# Declenche automatiquement par la regle de correlation port_scan.
+# ---------------------------------------------------------------------------
+id: block_port_scan
+name: "Blocage IP source Port Scan"
+description: "Bloque l'IP source detectee comme origine d'un scan de ports via l'API de prevention des capteurs IDPS, puis passe l'incident en CONTAINED et notifie les analystes."
+enabled: true
+trigger: auto
+requires_approval: false
+steps:
+  - action: block_ip
+    params:
+      ttl_seconds: 3600
+      reason: "Port Scan detecte (regle port_scan)"
+  - action: set_status
+    params:
+      status: TRIAGED
+  - action: set_status
+    params:
+      status: INVESTIGATING
+  - action: set_status
+    params:
+      status: CONTAINED
+  - action: notify
+    params:
+      channel: soc-analysts

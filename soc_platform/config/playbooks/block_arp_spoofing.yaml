@@ -1,0 +1,28 @@
+# ---------------------------------------------------------------------------
+# Playbook SOAR : blocage IP source ARP Spoofing (BF06).
+# Declenche automatiquement par la regle de correlation arp_spoofing.
+# Severite Critical : blocage immediat sans approbation pour contenir l'Usurpation MAC.
+# ---------------------------------------------------------------------------
+id: block_arp_spoofing
+name: "Blocage IP source ARP Spoofing"
+description: "Bloque l'IP source detectee comme origine d'un ARP Spoofing via l'API de prevention des capteurs IDPS, puis passe l'incident en CONTAINED et notifie les analystes."
+enabled: true
+trigger: auto
+requires_approval: false
+steps:
+  - action: block_ip
+    params:
+      ttl_seconds: 7200
+      reason: "ARP Spoofing detecte (regle arp_spoofing) - severite critique"
+  - action: set_status
+    params:
+      status: TRIAGED
+  - action: set_status
+    params:
+      status: INVESTIGATING
+  - action: set_status
+    params:
+      status: CONTAINED
+  - action: notify
+    params:
+      channel: soc-analysts

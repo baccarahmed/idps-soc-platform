@@ -1,0 +1,88 @@
+{
+  "version": "1.0",
+  "generated_at": "2026-11-17T12:41:27.342661+00:00",
+  "victim": "192.0.2.10",
+  "pcap_file": "demo_traffic.pcap",
+  "expected": [
+    {
+      "label": "trafic_benin",
+      "attack_type": "Normal Traffic",
+      "src_ips": [
+        "203.0.113.10",
+        "203.0.113.11",
+        "203.0.113.12",
+        "203.0.113.13"
+      ],
+      "severity": "Info",
+      "min_detections": 0,
+      "description": "Trafic normal (HTTP/HTTPS, SSH, DNS) depuis 4 clients de documentation. AUCUNE alerte attendue. Tout alert sur ces IP est un faux positif et invalide la demonstration."
+    },
+    {
+      "label": "syn_flood",
+      "attack_type": "SYN Flood",
+      "src_ips": [
+        "198.51.100.66"
+      ],
+      "severity": "High",
+      "min_detections": 1,
+      "description": "800 SYN a 100 pps depuis 198.51.100.66 vers le port 3389."
+    },
+    {
+      "label": "port_scan",
+      "attack_type": "Scan de Ports",
+      "src_ips": [
+        "198.51.100.77"
+      ],
+      "severity": "Medium",
+      "min_detections": 1,
+      "description": "Scan de 20 ports consecutifs depuis 198.51.100.77."
+    },
+    {
+      "label": "udp_flood",
+      "attack_type": "UDP Flood",
+      "src_ips": [
+        "198.51.100.88"
+      ],
+      "severity": "High",
+      "min_detections": 1,
+      "description": "700 paquets UDP sans connexion depuis 198.51.100.88."
+    },
+    {
+      "label": "arp_spoofing",
+      "attack_type": "ARP Spoofing",
+      "src_ips": [
+        "192.0.2.10"
+      ],
+      "severity": "Critical",
+      "min_detections": 1,
+      "description": "L'IP 192.0.2.10 est annoncee successivement avec 00:11:22:33:44:55 puis 00:11:22:33:44:66."
+    },
+    {
+      "label": "dns_exfiltration",
+      "attack_type": "Exfiltration par DNS",
+      "src_ips": [
+        "198.51.100.55"
+      ],
+      "severity": "High",
+      "min_detections": 1,
+      "description": "150 requêtes DNS depuis 198.51.100.55 vers 8.8.8.8 (seuil 100 en 60s)."
+    },
+    {
+      "label": "dns_tunneling",
+      "attack_type": "Tunnel DNS suspect",
+      "src_ips": [
+        "198.51.100.55"
+      ],
+      "severity": "Critical",
+      "min_detections": 1,
+      "description": "40 requêtes DNS avec sous-domaine long / type TXT depuis 198.51.100.55."
+    }
+  ],
+  "benign_clients": [
+    "203.0.113.10",
+    "203.0.113.11",
+    "203.0.113.12",
+    "203.0.113.13"
+  ],
+  "notes": "Adresses en RFC 5737 (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) : non routables, aucun paquet n'atteint un tiers. Le seuil SYN flood de production est 100 SYN en 5 s (>20 pps), d'ou les 800 SYN a 100 pps."
+}

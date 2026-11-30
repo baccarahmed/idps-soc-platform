@@ -1,0 +1,30 @@
+# ---------------------------------------------------------------------------
+# Regle de correlation : exfiltration par DNS (Phase 4 D-4.1).
+# Scenario : un nombre anormal de requetes DNS depuis une meme source IP vers
+# un resolveur externe en peu de temps peut indiquer une exfiltration de
+# donnees via le protocole DNS (MITRE T1048.003 - Exfiltration Over
+# Alternative Protocol).
+# Chaque requete DNS est normalisee avec event_type=dns_exfiltration et
+# les champs dns_* remplis (schema NormalizedEvent, Phase 4).
+# ---------------------------------------------------------------------------
+id: dns_exfiltration
+name: "Exfiltration par DNS"
+description: "Nombre anormal de requetes DNS depuis une meme source IP sur une fenetre glissante (exfiltration de donnees par protocole DNS)."
+enabled: true
+severity: High
+type: frequency
+window_seconds: 60
+threshold: 100
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: dns_exfiltration
+mitre:
+  - T1048.003
+playbook: block_dns_exfiltration
+version: "1.0"
+owner: soc-detection
+status: stable
+fp_rate: "low"

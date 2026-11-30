@@ -1,0 +1,236 @@
+\chapter{Audit de sécurité et menaces résiduelles}\label{chap:audit}
+
+\section{Périmètre et règles d'engagement}
+
+Cette revue intervient après la phase de validation fonctionnelle : elle ne vise pas à démontrer une nouvelle capacité de détection, mais à établir ce que la plateforme garantit réellement dans sa configuration active au 27/11/2026. Le périmètre couvre la revue de code de \texttt{agent/}, \texttt{soc\_platform/}, \texttt{scripts/}, \texttt{frontend/src/}, des fichiers \texttt{docker-compose*.yml} et de \texttt{tests/}, complétée par des tests unitaires et d'intégration exécutés sur l'infrastructure de laboratoire de l'auteur. L'analyse suit les contrôles de la ligne de base CIS Controls v8, les recommandations de l'OWASP pour les interfaces web, le guide NIST~SP~800-207 sur l'architecture à confiance nulle et les exigences de l'ISO/IEC~27001 relatives à la gestion des risques et des accès \citep{cisv8,owasp,nist800207,iso27001}. Toutes les adresses d'exemple appartiennent aux blocs de documentation RFC~5737, réservés aux exemples et non routables sur l'Internet public \citep{rfc5737}.
+
+Les règles d'engagement sont strictes. L'attaquant est une machine virtuelle distincte, sous le contrôle de l'auteur, sur le même segment de laboratoire que la pile Docker. Aucune exploitation n'a été conduite contre un tiers, aucun service externe n'a été ciblé, aucune campagne d'identification d'identifiants n'a été lancée et aucun déni de service prolongé n'a été émis. Les scénarios adversariaux sont bornés en durée et en débit, et seuls des rejeux de trafic annoté ou des appels API locaux ont été utilisés. Aucun secret, aucune valeur de \texttt{.env}, aucune clé d'API et aucun certificat privé ne sont reproduits dans ce chapitre : seuls les noms de variables et les mécanismes sont décrits.
+
+Trois niveaux de preuve sont distingués tout au long de l'analyse et doivent rester séparés dans l'interprétation des résultats.
+
+\begin{itemize}
+  \item \emph{Conforme au code} : le comportement est établi par la lecture du code source, des modèles Pydantic ou des fichiers YAML. C'est le niveau le plus fréquent dans cette revue.
+  \item \emph{Prouvé par test} : un test unitaire ou d'intégration présent dans le dépôt exerce effectivement le composant réel. La suite compte 413 fonctions \texttt{test\_*} déclarées ; les documents de validation font état de jusqu'à 419 tests exécutés selon les relevés, auxquels s'ajoutent 36 tests frontend. Ces chiffres mesurent une activité de test, non une couverture de l'instance déployée.
+  \item \emph{Prouvé en environnement cible} : une mesure sur la machine virtuelle SOC, le pare-feu pfSense ou le capteur live. Aucune preuve de ce niveau n'a été produite ici. Les commandes et critères d'acceptation sont donnés en perspective dans \cref{sec:remediation} et \cref{annexe:commandes}.
+\end{itemize}
+
+Deux réserves méthodologiques sont à signaler. D'une part, \texttt{docs/RAPPORT\_ARCHITECTURE.md} §13 décrit le tableau de bord et les endpoints comme absents ; cette affirmation est obsolète puisque \texttt{soc\_platform/dashboard/app.py} et les contrôleurs CRUD existent et sont exercés par les tests. D'autre part, \texttt{RULES\_CATALOG.md} ne recense que six règles et six playbooks alors que les répertoires \texttt{soc\_platform/config/rules/} et \texttt{soc\_platform/config/playbooks/} en contiennent dix chacun : les fichiers YAML font foi, comme le précise \cref{annexe:regles}. Enfin, le répertoire de travail n'étant pas un dépôt Git, l'historique des secrets ne peut pas être audité ; les clés historiques doivent donc être traitées comme potentiellement exposées (F-30).
+
+\section{Surface d'attaque observée}\label{sec:surface}
+
+Le relevé initial montre deux plans distincts. Le plan de contrôle est constitué de l'API SOC sur le port 8001, du tableau de bord Streamlit sur le port 8501, du collecteur syslog sur le port 514 et de l'API de blocage de l'agent sur le port 9100. Le plan de données repose sur Redis et PostgreSQL, initialement publiés sur toutes les interfaces puis ramenés au réseau interne \texttt{data} après correction. Le frontend React est lancé à part sur le port 5173 et n'appartient pas au \texttt{compose}; les communications entre conteneurs empruntent les réseaux \texttt{ingest}, \texttt{data}, \texttt{ui} et \texttt{soc}. Cette séparation explique pourquoi un accès non authentifié à l'API donne pourtant une portée très large : \texttt{soc-api} est connecté simultanément aux quatre réseaux (F-29).
+
+La \cref{fig:surface-attaque} résume la surface d'attaque avant et après correctifs. Les éléments rouges correspondent à l'état initial du laboratoire, les éléments verts aux modifications de compose ou de code déjà appliquées et les éléments gris aux composants internes. Aucune valeur de configuration sensible n'y figure.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw,rounded corners,align=center,font=\scriptsize,inner sep=3pt,minimum height=0.9cm},
+  redbox/.style={box,draw=red!70!black,fill=red!8},
+  greenbox/.style={box,draw=green!60!black,fill=green!8},
+  graybox/.style={box,draw=gray!60,fill=gray!6},
+  arr/.style={->,>=Stealth,thick,gray!70},
+  font=\scriptsize
+]
+  \node[redbox] (att) at (3.1,0.2) {VM d'attaque\\laboratoire RFC 5737};
+  \node[redbox] (api) at (7.0,2.0) {API SOC :8001\\avant : aucune auth\\après : auth serveur\\(F-01 non appliquée)};
+  \node[redbox] (dash) at (7.0,0.8) {Streamlit :8501\\accès analyste};
+  \node[redbox] (syslog) at (7.0,-0.4) {Syslog :514\\avant : ACL vide\\après : bouclage};
+  \node[redbox] (block) at (7.0,-1.6) {API blocage :9100\\TLS auto-signé\\+ clé partagée};
+  \node[graybox] (soc) at (10.8,2.0) {soc-api\\corrélation, incidents\\SOAR, worker};
+  \node[graybox] (ui) at (10.8,0.8) {Frontend React/Vite\\hôte, :5173};
+  \node[graybox] (agents) at (10.8,-0.4) {Agents 1--3\\rejeu pcap (F-12)};
+  \node[greenbox] (redis) at (14.4,2.0) {Redis :6379\\après : non publié\\+ requirepass};
+  \node[greenbox] (pg) at (14.4,0.8) {PostgreSQL :5432\\après : non publié};
+  \node[graybox] (net) at (14.4,-0.6) {Réseaux Docker\\ingest / data\\ui / soc};
+  \draw[arr] (att.east) -- node[above,font=\tiny] {REST} (api.west);
+  \draw[arr] (att.east) -- (dash.west);
+  \draw[arr] (att.east) -- node[below,font=\tiny] {UDP/TCP} (syslog.west);
+  \draw[arr] (att.east) -- (block.west);
+  \draw[arr] (agents.east) -- node[above,font=\tiny] {JSON} (api.south);
+  \draw[arr] (api.east) -- (soc.west);
+  \draw[arr] (soc.east) -- (redis.west);
+  \draw[arr] (soc.east) -- (pg.west);
+  \draw[arr] (soc.south) -- node[right,font=\tiny] {blocage} (agents.north);
+  \draw[arr] (ui.west) -- (dash.east);
+  \draw[arr] (soc.south east) -- (net.north west);
+  \node[align=center,font=\tiny] at (8.8,-2.7)
+    {Rouge : exposition initiale. Vert : correction de compose ou de code. Gris : composants internes.};
+\end{tikzpicture}
+\caption{Surface d'attaque du laboratoire et état des corrections au 27/11/2026. Aucune valeur secrète n'est représentée.}
+\label{fig:surface-attaque}
+\end{figure}
+
+Dans l'état initial, l'absence d'authentification effective sur l'API (F-01) rendait accessibles la lecture des événements, des alertes, des incidents et de l'indicateur de menace, mais aussi les mutations : injection d'événements, blocage manuel, modification des règles et des playbooks, téléversement de datasets et déclenchement d'entraînement. Redis pouvait être rejoint sans mot de passe, ce qui exposait la file \texttt{soc:events} à une injection ou à un accusé de réception forgé, et permettait d'interroger la configuration du serveur. Le collecteur syslog acceptait toute source quand sa liste de confiance était vide (F-06), et l'API de blocage de l'agent combinait une clé statique, un certificat auto-signé et un TTL ignoré (F-14).
+
+Après correction, les ports de Redis et PostgreSQL ne sont plus publiés sur l'hôte et Redis exige un mot de passe (F-02) ; les rôles sont dérivés côté serveur (F-05), le jeton CSRF double-submit est imposé sur les mutations par cookie (F-19), les webhooks sont validés (F-18) et les exceptions ne sont plus renvoyées au client (F-30). Le gate SOAR transforme les blocages nécessitant une approbation en ligne \texttt{pending} sans appel au capteur (F-03). Ces changements sont vérifiables dans le code, mais la configuration active conserve \texttt{AUTH\_DISABLED=true} : tant que le profil de production n'est pas appliqué, les contrôles d'accès restent court-circuités et la figure doit être lue comme un état de code, non comme une preuve d'exécution. Enfin, les agents Docker rejouent un paquet capturé et n'observent pas le trafic live (F-12) : une attaque émise par la VM n'est donc pas vue par les détecteurs réseau, seulement par les voies REST et syslog. La détection distribuée doit être comprise au sens de \citep{scarfone2007}, avec une distinction explicite entre capteur, collecte et réponse.
+
+\section{Synthèse des trente constats}\label{sec:constats}
+
+Trente constats ont été consignés dans \texttt{docs/ANALYSE\_SECURITE\_IDPS.md}. La criticité est une cotation qualitative à quatre niveaux, fondée sur l'effet direct depuis la VM attaquante et non sur un score CVSS numérique, afin de ne pas suggérer une précision que la revue ne possède pas. Est \emph{Critique} un constat qui supprime un contrôle de sécurité central ou permet une exécution arbitraire ; est \emph{Élevée} un constat qui permet une usurpation d'identité, une injection de données ou un contournement de corrélation ; est \emph{Moyenne} un constat qui dégrade la détection, dépend d'une configuration particulière ou élargit la surface d'administration ; est \emph{Basse} un constat dont l'effet se limite à la fiabilité du scoring expérimental. Le statut est celui du 27/11/2026 : \emph{Ouvert} désigne un défaut non traité, \emph{Corrigé} un défaut dont le remède est livré dans le code ou le compose, et \emph{Partiel} un défaut dont une partie seulement est traitée. Un statut \emph{Corrigé} n'implique ni un redémarrage effectif des conteneurs ni une preuve en environnement cible.
+
+La répartition est la suivante : 4 constats Critiques, 14 Élevés, 11 Moyens et 1 Bas ; 11 sont ouverts, 5 corrigés et 14 partiels. Le \cref{tab:constats} donne la synthèse complète. Les qualificatifs de configuration (F-01), de compose (F-02) et de code (F-13) sont précisés dans le paragraphe qui suit le tableau, afin de conserver une colonne de statut homogène.
+
+{\small
+\begin{longtable}{@{}p{1.0cm}p{5.3cm}p{1.7cm}p{1.7cm}p{5.5cm}@{}}
+\caption{Synthèse des trente constats de l'audit de sécurité, état au 27/11/2026.}
+\label{tab:constats}\\
+\toprule
+Réf. & Constat & Criticité & Statut & Incidence courte \\
+\midrule
+\endfirsthead
+\toprule
+Réf. & Constat & Criticité & Statut & Incidence courte \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+F-01 & Authentification désactivée sur l'instance active & Critique & Ouvert & Lecture et écriture API sans clé ni rôle \\
+F-02 & PostgreSQL et Redis publiés sur toutes les interfaces & Critique & Corrigé & File d'événements empoisonnable \\
+F-03 & \texttt{requires\_approval} non appliqué par le SOAR & Critique & Corrigé & Blocage automatique sans validation \\
+F-04 & \texttt{agent\_id} fourni par le client & Élevée & Ouvert & Attribution forgée, faux incidents \\
+F-05 & Rôle lu dans \texttt{X-User-Role} & Élevée & Corrigé & Élévation de privilèges locale \\
+F-06 & \texttt{SYSLOG\_TRUSTED\_HOSTS} vide & Élevée & Partiel & Injection SSH et corrélation forgée \\
+F-07 & Cooldown de 60~s contre les règles \texttt{frequency} & Élevée & Ouvert & Aucun incident SYN, UDP ou tunnel \\
+F-08 & Balisage C2 et anomalie ML en \texttt{unknown} & Moyenne & Corrigé & Aucune corrélation de ces signaux \\
+F-09 & Signatures contournables (flags, jitter) & Moyenne & Ouvert & Évasion sans outil spécialisé \\
+F-10 & Vérification TLS désactivée et certificat auto-signé & Moyenne & Partiel & Homme au milieu sur le canal SOC \\
+F-11 & Secrets versionnés et clés de développement & Moyenne & Partiel & Révocation et rotation nécessaires \\
+F-12 & Agents Docker rejouant un pcap & Moyenne & Ouvert & Attaque live non capturée \\
+F-13 & Artifacts ML chargés sans HMAC obligatoire & Critique & Corrigé & Exécution arbitraire sur l'agent \\
+F-14 & API de blocage exposée, TTL ignoré & Élevée & Partiel & Blocage non audité ni borné \\
+F-15 & Garde-fou IP et règles \texttt{FORWARD} absents & Élevée & Partiel & Blocage inefficace entre VM \\
+F-16 & Type TXT, ARP broadcast et journaux injectables & Élevée & Partiel & Faux négatifs, logs falsifiables \\
+F-17 & ML contournable et états mémoire non bornés & Moyenne & Ouvert & Rafale courte non alertée, DoS mémoire \\
+F-18 & SSRF webhook et CRUD de règles modifiable & Élevée & Partiel & Requêtes sortantes, détections désactivées \\
+F-19 & XSS Streamlit et CSRF incomplet & Élevée & Partiel & Compromission du navigateur analyste \\
+F-20 & Transport PostgreSQL, métriques et cohérence & Élevée & Partiel & Écoute des données, fuite d'activité \\
+F-21 & Seuils désynchronisés agent et SOC & Élevée & Ouvert & Détection dépendante du chemin \\
+F-22 & Génération de pcap et vérité terrain fragiles & Moyenne & Ouvert & Régénération faussant le scoring \\
+F-23 & ML binaire et contrat de features divergent & Moyenne & Ouvert & Entraînement non représentatif \\
+F-24 & Scripts auxiliaires insuffisamment durcis & Élevée & Partiel & Compromission locale, trafic externe \\
+F-25 & Scoring de rejeu trop clément & Basse & Ouvert & Faux succès de détection \\
+F-26 & Syslog distant inopérant par défaut & Élevée & Ouvert & Scénario pfSense non reproductible \\
+F-27 & Tests adversariaux non probants sur l'instance & Élevée & Partiel & Fausse assurance de sécurité \\
+F-28 & Connexion simulée et origines CORS/CSP figées & Moyenne & Partiel & Login non sécurité, assouplissement \\
+F-29 & Réseaux Docker non internes et agent privilégié & Moyenne & Partiel & Mouvement latéral possible \\
+F-30 & Fuites d'exceptions et secrets historiques & Moyenne & Partiel & Chemins SQL exposés, clés à rotate \\
+\end{longtable}
+}
+
+Trois précisions évitent toute sur-interprétation du statut \emph{Corrigé}. F-01 reste ouvert pour une raison de configuration : le code unifie authentification, RBAC et CSRF, mais le \texttt{.env} actif conserve \texttt{AUTH\_DISABLED=true} et \texttt{APP\_ENV=development}. F-02 est corrigé dans le \texttt{compose} : les publications de ports ont été retirées et Redis démarre avec \texttt{requirepass}, mais les conteneurs déjà créés conservent l'ancien état jusqu'à une recréation explicite. F-13 est corrigé en code : la vérification HMAC est désormais obligatoire, mais les artefacts existants doivent être resignés après toute rotation de clé. Les constats qualifiés de \emph{Partiel} recouvrent des situations hétérogènes : un garde-fou existe mais une règle de pare-feu manque (F-15), une validation a été ajoutée mais son périmètre reste incomplet (F-18), ou des tests réels ont été ajoutés sans supprimer les anciens tests replicas (F-27).
+
+\section{Correctifs appliqués}\label{sec:correctifs}
+
+Les correctifs livrés au 27/11/2026 sont résumés dans \cref{tab:correctifs}. Pour chacun, la localisation correspond à une lecture du code ou des fichiers de configuration présents dans l'espace de travail, et le niveau de preuve indique si un test exerce réellement le chemin modifié. Aucun de ces éléments n'a été validé sur la machine virtuelle SOC ou sur pfSense.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Correctifs livrés au 27/11/2026 et niveau de preuve disponible.}
+\label{tab:correctifs}
+\begin{tabularx}{\linewidth}{@{}p{1.1cm}X p{3.0cm}p{2.4cm}@{}}
+\toprule
+Réf. & Correctif appliqué & Localisation & Preuve \\
+\midrule
+F-02 & Retrait des publications de ports 5432 et 6379 ; Redis lancé avec \texttt{--requirepass} et variable obligatoire & \texttt{docker-compose.yml} & Code, compose \\
+\midrule
+F-03 & Gate \texttt{requires\_approval} dans la planification SOAR ; blocage \texttt{pending} sans appel agent ; audit \texttt{human\_approved} aligné & \texttt{soar/playbook.py}, \texttt{soar/runner.py}, \texttt{scripts/run\_api.py} & Code et tests \\
+\midrule
+F-05 & Rôle dérivé côté serveur depuis la credential authentifiée ; retrait de \texttt{X-User-Role} et de \texttt{VITE\_USER\_ROLE} & \texttt{api/server.py}, \texttt{api/security.py}, frontend & Code et tests \\
+\midrule
+F-08 & Codes courts \texttt{c2\_beaconing} et \texttt{ml\_anomaly} ; règles et playbooks associés sans \texttt{block\_ip} et avec \texttt{requires\_approval: true} & \texttt{normalizer/idps\_adapter.py}, \texttt{config/rules/} & Code et tests \\
+\midrule
+F-13 & HMAC obligatoire pour \texttt{.pkl}, \texttt{.onnx}, l'ensemble et la liste de features ; clé éphémère en développement, longueur minimale en production & \texttt{agent/ml\_model.py}, \texttt{agent/ml\_ensemble.py} & Code et tests \\
+\midrule
+F-18 & Validation centralisée des URL sortantes : liste blanche \texttt{WEBHOOK\_ALLOWED\_HOSTS}, HTTPS obligatoire en production, refus d'adresses privées non déclarées & \texttt{security/webhook.py}, transitions, effecteurs & Code et tests \\
+\midrule
+F-19 & Jeton CSRF double-submit imposé sur les mutations authentifiées par cookie, y compris au premier appel ; clients par clé exemptés & \texttt{api/security.py}, endpoints mutants & Code et tests \\
+\midrule
+F-30 & Retrait de \texttt{str(exc)} des réponses API, TI et dashboard ; messages stables, détail conservé dans les journaux serveur & \texttt{api/server.py}, \texttt{enrichment/ti.py}, \texttt{dashboard/app.py} & Code et tests \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le correctif F-03 mérite une attention particulière car il modifie la sémantique de la réponse automatisée. Un playbook déclaré \texttt{requires\_approval: true} et déclenché par la corrélation crée désormais une ligne \texttt{blocked\_ips} avec le statut \texttt{pending}, trace l'\texttt{agent\_id} d'origine et ne contacte pas l'agent. L'approbation passe par \texttt{POST /block/\{id\}/approve}, qui vérifie le statut et le TTL restant ; une exécution manuelle par un rôle écriture vaut approbation explicite. La colonne \texttt{human\_approved} de la table d'audit \texttt{actions} n'est vraie que dans ce cas. Ce mécanisme est conforme au code et couvert par des tests dédiés, mais il ne remplace pas une vérification en environnement cible de l'absence d'appel réseau avant approbation.
+
+Les correctifs F-08 et F-13 agissent sur la chaîne de confiance des signaux. Le premier supprime une perte sémantique : les libellés verbeux du capteur sont convertis en codes stables, ce qui permet aux règles YAML de s'appliquer. Le second transforme le chargement d'un modèle en opération authentifiée : l'absence d'empreinte fait échouer le chargement, et la clé historique n'est plus utilisée pour signer. Les tests associés exercent le chargement réel, mais la rotation effective des artefacts reste une étape de mise en oeuvre incontournable : après rotation de \texttt{ML\_MODEL\_HMAC\_KEY}, la régénération via \texttt{python train\_ml.py} est obligatoire, sinon l'agent refuse ses modèles.
+
+La distinction essentielle est la suivante : \emph{corrigé en code} ne signifie pas \emph{prouvé en environnement cible}. Le code peut être conforme et testé localement alors que l'instance active reste vulnérable, comme le montre F-01. Inversement, un correctif de compose n'a d'effet qu'après recréation des conteneurs (F-02). Les 72 tests adversariaux rapportés comme réussis dans une copie isolée ne prouvent pas davantage la sécurité de l'instance active : plusieurs d'entre eux réimplémentent une version simplifiée du composant testé au lieu d'exercer \texttt{create\_app()} réel (F-27). La conclusion de cette section est donc limitée : huit familles de correctifs sont livrées et partiellement testées, aucune n'est certifiée sur la cible de déploiement.
+
+\section{Risques résiduels priorisés}\label{sec:risques}
+
+La priorisation combine l'exposabilité dans la configuration active, l'impact sur l'intégrité de la chaîne détection-réponse et la fiabilité des preuves disponibles. P0 regroupe les risques qui empêchent toute affirmation de sécurité tant qu'ils ne sont pas traités ; P1 regroupe ceux qui rendent la détection partielle ou falsifiable ; P2 regroupe les écarts de couverture qui relèvent du protocole expérimental et doivent être traités avant un passage à l'échelle. Cette lecture s'inscrit dans le principe du moindre privilège et de la défaillance sûre, ainsi que dans les fonctions de gouvernance, d'identification, de protection, de détection et de réponse du cadre de sécurité \citep{saltzer1975,nistcsf}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Risques résiduels priorisés à l'issue de la revue du 27/11/2026.}
+\label{tab:risques-residuels}
+\begin{tabularx}{\linewidth}{@{}p{1.0cm}p{1.1cm}X X p{2.4cm}@{}}
+\toprule
+Priorité & Réf. & Risque résiduel & Justification & Preuve disponible \\
+\midrule
+P0 & F-01 & Contrôles d'accès court-circuités par la configuration active & Toute mutation API est accessible sans identification ; aucun contrôle compilé ne peut compenser une authentification désactivée & Code et tests, non cible \\
+\midrule
+P0 & F-04 & Identité de capteur forgée dans le payload & La corrélation multi-agents et la séquence APT reposent sur un identifiant non lié à la credential & Code, non cible \\
+\midrule
+P0 & F-27 & Assurance fondée sur des tests replicas & Un tableau de bord vert peut masquer le contournement actif et les fuites d'exceptions & Code et tests locaux \\
+\midrule
+P1 & F-06 & Injection syslog depuis une source non autorisée & Douze datagrammes forgés suffisent à créer une corrélation \texttt{ssh\_bruteforce} puis une alerte High & Code, non cible \\
+\midrule
+P1 & F-07 & Cooldown incompatible avec les seuils de corrélation & Un capteur unique ne peut jamais produire 100 événements en 5 ou 10~s ; la voie capteur vers SOC est cassée & Code et tests, non cible \\
+\midrule
+P1 & F-21 & Seuils divergents agent et SOC & La même attaque est signalée ou ignorée selon le chemin d'ingestion, ce qui rend la validation non transférable & Code, non cible \\
+\midrule
+P1 & F-30 & Secrets historiques potentiellement distribués & L'absence d'historique vérifiable empêche d'affirmer que les clés anciennes sont révoquées & Code et documentation \\
+\midrule
+P2 & F-12 & Capture live absente des agents de démonstration & Le trafic de la VM n'atteint pas les détecteurs réseau ; il s'agit d'un écart de couverture, à élever en P1 pour toute revendication de production & Code et rejeu local \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le risque F-30 est classé en P1 et non en P0 bien que la rotation des clés soit urgente : l'exposition historique ne peut être ni confirmée ni infirmée dans cet espace de travail, et sa matérialisation dépend de copies extérieures au système analysé. Le risque F-12 est classé en P2 parce que le rejeu de pcap est un choix de conception du laboratoire, documenté comme tel ; il deviendrait P1 dès lors que la plateforme serait présentée comme capable de protéger un segment réel. Aucun scénario de cette section n'a été exécuté contre un tiers, et aucun des risques listés ne doit être lu comme une exploitation réussie : ce sont des chemins d'attaque crédibles compte tenu du code et de la configuration observés.
+
+\section{Recommandations}\label{sec:remediation}
+
+Le plan de remédiation est structuré selon les trois niveaux de priorité définis précédemment. Chaque action est associée à un critère d'acceptation vérifiable et au niveau de preuve qui devra être produit. Les recommandations s'inspirent des contrôles de réduction de surface d'attaque du CIS Controls v8 et des pratiques de durcissement du NIST~SP~800-61 pour la réponse à incident \citep{nist80061,cisv8}. Aucune nouvelle dépendance n'est proposée.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Plan de remédiation priorisé et critères d'acceptation.}
+\label{tab:remediation}
+\begin{tabularx}{\linewidth}{@{}p{1.0cm}X p{2.2cm}X p{2.1cm}@{}}
+\toprule
+Priorité & Action recommandée & Constats & Critère d'acceptation & Preuve à produire \\
+\midrule
+P0 & Appliquer le profil production : \texttt{AUTH\_DISABLED=false}, \texttt{APP\_ENV=production}, clés régénérées, conteneurs recréés & F-01, F-11 & Appels sans clé refusés en 401 ; appels avec rôle insuffisant refusés en 403 & Test sur instance active \\
+\midrule
+P0 & Lier l'identité du capteur à sa credential au lieu de faire confiance à \texttt{agent\_id} du payload & F-04 & Deux clés d'agents distinctes ne peuvent pas émettre sous la même identité & Test d'usurpation sur API réelle \\
+\midrule
+P0 & Renseigner \texttt{SYSLOG\_TRUSTED\_HOSTS} avec les seuls CIDR autorisés et publier le port 514 de façon contrôlée ou via collecteur hôte & F-06, F-26 & Datagramme d'une source non déclaré rejeté ; flux pfSense reçu et corrélé & Journal syslog sur VM cible \\
+\midrule
+P1 & Alignement des seuils agent et SOC et découplage du cooldown de remontée du cooldown d'affichage & F-07, F-21 & Une attaque de référence produit le même incident par ingestion REST et par capteur live & Rejeu comparé sur les deux chemins \\
+\midrule
+P1 & Autorité de certification interne, certificats serveur protégés, vérification TLS généralisée et refus de démarrage si clé vide & F-10, F-14 & Connexion SOC vers agent vérifiée sans exception TLS ; clé absente refusée & Test TLS sur VM cible \\
+\midrule
+P1 & Rotation complète des clés SOC, agents et historiques, puis resignatur ML et scan CI des secrets & F-11, F-13, F-30 & Anciennes clés refusées ; artefacts rechargés après \texttt{python train\_ml.py} & Journal de rotation et scan CI \\
+\midrule
+P1 & Séparer le privilège de configuration du privilège d'analyste et auditer toute modification de règle ou de playbook & F-18 & Un analyste ne peut ni modifier un seuil ni désactiver une règle ; chaque changement est tracé & Test RBAC et audit \\ 
+\midrule
+P1 & Scoring de rejeu strict : \texttt{min\_detections} numérique et correspondance \texttt{src\_ip} et type d'attaque & F-25 & Un libellé isolé ou une alerte d'autre source ne marque plus l'attaque comme détectée & Test de scoring négatif \\
+\midrule
+P2 & Déclarer les réseaux Docker \texttt{internal: true} lorsque la connectivité sortante n'est pas nécessaire, réduire l'appartenance de \texttt{soc-api}, durcir l'agent & F-29 & Aucun chemin API vers la base ou la file sans service intermédiaire explicite & Validation du compose et test de mouvement latéral \\
+\midrule
+P2 & Remplacer les tests replicas par des tests sur \texttt{create\_app()} réel et exécuter le protocole VM, pfSense et bench & F-27, BNF01, BNF08 & Chaque contrôle de sécurité testé dans la configuration de production visée & Rapport de tests cible \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+L'ordre d'exécution importe. Le profil production doit précéder toute mesure de sécurité : avec \texttt{AUTH\_DISABLED=true}, un test de refus d'accès ne peut pas distinguer un contrôle efficace d'un contrôle court-circuité. La liaison identité-capteur doit ensuite être corrigée avant tout test de corrélation multi-agents, car une attribution forgée rendrait les résultats de détection interprétables à tort. Les seuils et le cooldown doivent être alignés avant de conclure à un défaut de signature : un incident absent peut provenir d'une règle inatteignable plutôt que d'une attaque indétectée. Enfin, les preuves en environnement cible doivent être produites après ces correctifs ; la documentation de validation actuelle, qui annonce des résultats différents selon les fichiers, devra être mise à jour avec les effectifs réellement exécutés.
+
+\section{Conclusion du chapitre}\label{sec:conclusion-audit}
+
+L'audit identifie trente constats, dont quatre critiques, et met en évidence un écart net entre la qualité du code livré et l'état de sécurité de l'instance observée. La plateforme possède des fondations solides : garde-fou central de blocage IP, empreinte HMAC obligatoire sur les artifacts ML, comparaison de clés en temps constant, idempotence des événements, audit append-only des transitions et des actions, paramétrage systématique des requêtes SQL et en-têtes HTTP de sécurité. Les correctifs examinés renforcent ces fondations, en particulier le gate d'approbation humaine, la dérivation serveur des rôles et la suppression des fuites d'exceptions.
+
+Ces atouts ne compensent pas trois limites structurantes. Premièrement, l'authentification reste désactivée dans la configuration active, ce qui rend l'ensemble des contrôles d'accès théoriques. Deuxièmement, l'identité des capteurs et la source syslog ne sont pas liées à des credentials vérifiables, ce qui permet de falsifier la corrélation. Troisièmement, les agents de démonstration ne capturent pas le trafic live et une partie des tests adversariaux n'exerce pas l'application réelle : la validation ne peut donc pas être présentée comme une preuve de sécurité opérationnelle. Le chapitre suivant conclut le travail en replaçant ces limites dans la contribution globale et les perspectives du projet.

@@ -1,0 +1,23 @@
+# ---------------------------------------------------------------------------
+# Regle de correlation : UDP Flood (BF03).
+# Scenario : envoi massif de paquets UDP sans connexion depuis une meme source
+# IP, saturation de bande passante et messages d'erreur ICMP.
+# Seuil calque sur le ground truth du pcap de demo : 700 paquets UDP.
+# ---------------------------------------------------------------------------
+id: udp_flood
+name: "UDP Flood Detection"
+description: "Depasse le seuil de paquets UDP sans connexion depuis une meme source IP sur une fenetre glissante."
+enabled: true
+severity: High
+type: frequency
+window_seconds: 5
+threshold: 100
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: udp_flood
+mitre:
+  - T1499
+playbook: block_udp_flood

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SOC — Centre de Sécurité</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ===================== BARRE SUPERIEURE ===================== -->
+<header class="shell-header">
+  <div class="shell-header__inner">
+    <div class="brand">
+      <div class="brand__icon">🛡️</div>
+      <div class="brand__text">
+        <div class="brand__name">SOC</div>
+        <div class="brand__sub">Centre de Sécurité</div>
+      </div>
+    </div>
+
+    <div class="network-status">
+      <div class="pulse"></div>
+      <span class="network-status__label" id="network-label">Réseau opérationnel</span>
+      <span class="network-status__value" id="threat-count">0 menaces</span>
+    </div>
+
+    <div class="user-area">
+      <button class="btn-icon" title="Paramètres">⚙</button>
+      <button class="btn-icon" title="Utilisateur">👤</button>
+    </div>
+  </div>
+</header>
+
+<main class="shell">
+  <!-- ===================== INDICATEURS SANTÉ RÉSEAU ===================== -->
+  <section class="health-grid">
+    <div class="health-card" id="card-events">
+      <div class="health-card__label">Événements / heure</div>
+      <div class="health-card__value" id="val-events">—</div>
+      <div class="health-card__sub" id="sub-events">—</div>
+    </div>
+    <div class="health-card" id="card-alerts">
+      <div class="health-card__label">Alertes actives</div>
+      <div class="health-card__value" id="val-alerts">—</div>
+      <div class="health-card__sub" id="sub-alerts">—</div>
+    </div>
+    <div class="health-card" id="card-blocked">
+      <div class="health-card__label">IP bloquées</div>
+      <div class="health-card__value" id="val-blocked">—</div>
+      <div class="health-card__sub" id="sub-blocked">—</div>
+    </div>
+    <div class="health-card" id="card-agents">
+      <div class="health-card__label">Agents IDPS</div>
+      <div class="health-card__value" id="val-agents">—</div>
+      <div class="health-card__sub" id="sub-agents">—</div>
+    </div>
+  </section>
+
+  <!-- ===================== RECHERCHE AD-HOC ===================== -->
+  <section class="search-section">
+    <div class="search-card">
+      <label class="search-label">Recherche ad-hoc</label>
+      <div class="search-row">
+        <input type="text" id="search-query" placeholder="IP, type d'événement, règle…" autocomplete="off">
+        <select id="search-filter">
+          <option value="all">Tous les champs</option>
+          <option value="source_ip">IP source</option>
+          <option value="event_type">Type d'événement</option>
+          <option value="rule_id">Règle de corrélation</option>
+          <option value="severity">Sévérité</option>
+        </select>
+        <button class="btn-primary" id="btn-search">Rechercher</button>
+      </div>
+      <div class="search-hints">
+        <span>Ex: <code>198.51.100.66</code></span> ·
+        <span>Ex: <code>ssh_auth_failure</code></span> ·
+        <span>Ex: <code>Critical</code></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== ALERTES ===================== -->
+  <section class="section">
+    <div class="section-header">
+      <h2 class="section-title">Alertes de sécurité</h2>
+      <div class="section-actions">
+        <select id="filter-severity">
+          <option value="">Toutes les sévérités</option>
+          <option value="Critical">Critique</option>
+          <option value="High">Élevée</option>
+          <option value="Medium">Moyenne</option>
+          <option value="Low">Faible</option>
+          <option value="Info">Info</option>
+        </select>
+        <button class="btn-outline" id="btn-refresh">🔄 Rafraîchir</button>
+      </div>
+    </div>
+    <div class="alerts-grid" id="alerts-grid">
+      <!-- Les cartes d'alerte sont injectées ici par JS -->
+    </div>
+  </section>
+
+  <!-- ===================== INCIDENTS ===================== -->
+  <section class="section">
+    <div class="section-header">
+      <h2 class="section-title">Incidents en cours</h2>
+      <div class="section-actions">
+        <select id="filter-incident-status">
+          <option value="">Tous les statuts</option>
+          <option value="NEW">Nouveau</option>
+          <option value="TRIAGED">Trié</option>
+          <option value="INVESTIGATING">En cours</option>
+          <option value="CONTAINED">Contenu</option>
+          <option value="RESOLVED">Résolu</option>
+          <option value="CLOSED">Fermé</option>
+        </select>
+        <button class="btn-outline" id="btn-refresh-incidents">🔄 Rafraîchir</button>
+      </div>
+    </div>
+    <div class="incidents-table-wrap">
+      <table class="incidents-table" id="incidents-table">
+        <thead>
+          <tr>
+            <th>Référence</th>
+            <th>Titre</th>
+            <th>Statut</th>
+            <th>Sévérité</th>
+            <th>Ouvert</th>
+            <th>Alertes</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="incidents-tbody">
+          <!-- Injecté par JS -->
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== ACTIFS ===================== -->
+  <section class="section">
+    <div class="section-header">
+      <h2 class="section-title">Inventaire d'actifs</h2>
+      <div class="section-actions">
+        <button class="btn-primary" id="btn-add-asset">+ Ajouter un actif</button>
+      </div>
+    </div>
+    <div class="assets-grid" id="assets-grid">
+      <!-- Injecté par JS -->
+    </div>
+  </section>
+
+  <!-- ===================== MODAL AJOUT ACTIF ===================== -->
+  <dialog class="modal" id="modal-asset">
+    <div class="modal__backdrop"></div>
+    <div class="modal__panel">
+      <div class="modal__header">
+        <h3 class="modal__title">Ajouter un actif</h3>
+        <button class="modal__close" onclick="closeModal('modal-asset')">✕</button>
+      </div>
+      <div class="modal__body">
+        <div class="form-group">
+          <label class="form-label">Adresse IP</label>
+          <input type="text" id="asset-ip" placeholder="10.0.0.10">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Nom d'hôte</label>
+          <input type="text" id="asset-hostname" placeholder="serveur-web-01">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Propriétaire</label>
+          <input type="text" id="asset-owner" placeholder="équipe infrastructure">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Criticité</label>
+          <select id="asset-criticality">
+            <option value="low">Faible</option>
+            <option value="medium" selected>Moyenne</option>
+            <option value="high">Élevée</option>
+            <option value="critical">Critique</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tags (séparés par des virgules)</label>
+          <input type="text" id="asset-tags" placeholder="web, production, DMZ">
+        </div>
+      </div>
+      <div class="modal__footer">
+        <button class="btn-outline" onclick="closeModal('modal-asset')">Annuler</button>
+        <button class="btn-primary" onclick="saveAsset()">Enregistrer</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ===================== TOAST ===================== -->
+  <div class="toast-container" id="toast-container"></div>
+
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

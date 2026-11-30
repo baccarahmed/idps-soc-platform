@@ -1,0 +1,87 @@
+# ---------------------------------------------------------------------------
+# Catalogue statique des vecteurs d'attaque — v1.
+# Source de vérité de la taxonomie affichée dans l'indicateur de menace.
+# Les techniques MITRE sont celles réellement présentes dans les règles de
+# production (soc_platform/config/rules/*.yaml). Aucune catégorie n'est inventée
+# à partir de données absentes : les types non catalogués restent "unknown".
+# ---------------------------------------------------------------------------
+version: "1"
+formula_version: "v1"
+
+# Normalisation de la casse : les données live contiennent les deux formes
+# (ex. dns_tunneling et "DNS Tunneling") pour un même vecteur.
+attack_type_aliases:
+  "DNS Tunneling": dns_tunneling
+  "DNS Exfiltration": dns_exfiltration
+  "SYN Flood": syn_flood
+  "UDP Flood": udp_flood
+  "ARP Spoofing": arp_spoofing
+  "Port Scan": port_scan
+  "SSH Bruteforce": ssh_bruteforce
+  "RDP Bruteforce": rdp_bruteforce
+
+# Tactique MITRE ATT&CK (distincte de la colonne `phase` des alertes, qui reste
+# majoritairement UNKNOWN en production).
+mitre_tactics:
+  T1046: Reconnaissance
+  T1110: Credential Access
+  T1499: Impact
+  T1557: Command and Control
+  T1048.003: Exfiltration
+  T1071.004: Command and Control
+
+vectors:
+  - id: port_scan
+    label: "Balayage de ports"
+    family: Reconnaissance
+    tactic: Reconnaissance
+    techniques: [T1046]
+    protocol: TCP
+  - id: ssh_bruteforce
+    label: "Force brute SSH"
+    family: "Vol de credentials"
+    tactic: Credential Access
+    techniques: [T1110]
+    protocol: TCP
+  - id: rdp_bruteforce
+    label: "Force brute RDP"
+    family: "Vol de credentials"
+    tactic: Credential Access
+    techniques: [T1110]
+    protocol: TCP
+  - id: syn_flood
+    label: "Inondation SYN"
+    family: "Déni de service"
+    tactic: Impact
+    techniques: [T1499]
+    protocol: TCP
+  - id: udp_flood
+    label: "Inondation UDP"
+    family: "Déni de service"
+    tactic: Impact
+    techniques: [T1499]
+    protocol: UDP
+  - id: arp_spoofing
+    label: "Usurpation ARP"
+    family: "Interception réseau"
+    tactic: Command and Control
+    techniques: [T1557]
+    protocol: ARP
+  - id: dns_tunneling
+    label: "Tunneling DNS"
+    family: "Command & Control dissimulé"
+    tactic: Command and Control
+    techniques: [T1071.004]
+    protocol: DNS
+  - id: dns_exfiltration
+    label: "Exfiltration DNS"
+    family: Exfiltration
+    tactic: Exfiltration
+    techniques: [T1048.003]
+    protocol: DNS
+  - id: apt_data_exfil
+    label: "Exfiltration multi-étapes"
+    family: "Attaque multi-étapes"
+    tactic: Multi-étapes
+    techniques: [T1046, T1499, T1557]
+    protocol: null

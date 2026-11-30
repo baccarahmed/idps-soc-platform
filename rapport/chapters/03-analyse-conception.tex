@@ -1,0 +1,405 @@
+\chapter{Analyse et conception}\label{chap:conception}
+
+Ce chapitre convertit le cahier des charges en architecture vérifiable. Il suit une discipline de preuve stricte : une affirmation est soit \emph{conforme au code} (lecture des fichiers source), soit \emph{prouvée par test} (tests unitaires ou d'intégration présents dans le dépôt), soit \emph{à prouver en environnement cible} (VM, pfSense, trafic live). La troisième catégorie est ici systématiquement présentée comme un protocole ou une perspective : aucun scénario contre une infrastructure tierce n'a été exécuté, et les seules adresses employées appartiennent aux blocs de documentation \texttt{192.0.2.0/24}, \texttt{198.51.100.0/24} et \texttt{203.0.113.0/24} \citep{rfc5737}. Deux règles de priorité sont appliquées en cas de divergence documentaire : le code et les tests priment sur les documents, et les fichiers \texttt{YAML} de \texttt{soc\_platform/config/} priment sur \texttt{RULES\_CATALOG.md} (six entrées annoncées contre dix règles et dix playbooks réellement présents). Le rapport d'architecture \S~13 est par ailleurs obsolète sur deux points : \texttt{soc\_platform/dashboard/app.py} existe et les opérations de lecture/écriture sont exposées, même si le service \texttt{dashboard} est commenté dans \texttt{docker-compose.yml} au profit d'une interface React lancée séparément.
+
+\section{Spécification des besoins}
+
+\subsection{Acteurs et responsabilités}
+
+Le modèle d'acteurs est déduit des interactions effectivement observées dans le code, et non d'une organisation formelle dont les artefacts ne sont pas disponibles. Six catégories suffisent à couvrir la chaîne complète. Le \cref{tab:acteurs} précise pour chacune la frontière franchie et le niveau de preuve ; la colonne « preuve / statut » distingue volontairement le comportement implémenté, le comportement testé et le comportement restant à valider sur l'infrastructure de démonstration.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Acteurs du système et frontières d'interaction.}
+\label{tab:acteurs}
+\begin{tabularx}{\linewidth}{@{}p{2.3cm}p{3.5cm}p{3.6cm}X@{}}
+\toprule
+Acteur & Responsabilité & Frontière franchie & Preuve / statut \\
+\midrule
+Analyste & Consultation du trafic, des événements, des alertes, des incidents et des règles ; triage et recherche rapide & Interface React (huit vues) vers l'API \texttt{:8001} ; palette \texttt{Ctrl/Cmd+K} & \emph{Code + test}~: huit vues, client onClick, cookie \texttt{HttpOnly} et CSRF double-submit ; \emph{cible non prouvée}~: accès derrière un proxy distant bloqué par les origines \texttt{localhost} codées en dur (F-28) \\
+Analyste senior & Décision d'approbation des blocages en attente, changement d'état des incidents, examen des enrichissements & \texttt{POST /block/\{id\}/approve} et \texttt{POST /incidents/\{id\}/transition}, rôle dérivé côté serveur & \emph{Code + test}~: gate \texttt{requires\_approval}, audit \texttt{human\_approved}, transitions \texttt{append-only} (F-03) ; \emph{cible non prouvée}~: procédure d'approbation à rejouer sur VM \\
+Administrateur & Configuration des secrets, des réseaux Compose, des règles et playbooks, supervision & Fabrique \texttt{create\_app()}, \texttt{pydantic-settings}, profils \texttt{init} / TI, CI & \emph{Code}~: fail-fast sur la longueur des clés, mais court-circuité lorsque \texttt{AUTH\_DISABLED=true} ; \emph{à faire en cible}~: rotation des clés et passage en profil production (F-01, F-11, F-30) \\
+Capteur IDPS & Capture, extraction horodatée, huit détecteurs, prévention locale, remontée REST & Réseau \texttt{ingest} vers \texttt{/events/idps} ; réception de \texttt{block\_ip} sur \texttt{:9100} & \emph{Code + test}~: base temporelle (17 tests dédiés), rejeu de sept scénarios et 2\,030 paquets sur trois agents ; \emph{cible non prouvée}~: capture live non validée (F-12) \\
+Service SOAR & Planification des playbooks, blocage TTL, notification, journalisation des actions & \texttt{soar/} vers la table \texttt{blocked\_ips}, l'agent et \texttt{actions} & \emph{Code + test}~: dix playbooks, effecteurs injectés, audit ; \emph{cible non prouvée}~:TTL effectif et certificat de l'agent à durcir (F-03, F-14) \\
+Attaquant de laboratoire & Exerciseur de scénarios limités en durée et en débit, sur VM distincte contrôlée & Plan de contrôle \texttt{:8001} / \texttt{:514} et, après correction, plan de détection live & \emph{Protocole uniquement}~: 30 constats de revue de code ; aucune attaque réelle contre un tiers, adresses RFC 5737 exclusivement (F-27) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Besoins fonctionnels BF01--BF08}
+
+Les huit besoins fonctionnels sont ceux identifiés dans les docstrings et dans la matrice de conformité maintenue dans le dépôt. Le \cref{tab:bf} ne présente pas une aspiration mais l'état d'implémentation au 27/11/2026. Le besoin BF07 est entendu ici au sens de la matrice courante, c'est-à-dire l'interface analyste ; une documentation antérieure utilisait ce code pour la couverture MITRE et le code BF08 pour la seule API backend, lecture désormais dépassée puisque BF08 couvre l'ensemble des opérations CRUD.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Besoins fonctionnels et niveau de preuve.}
+\label{tab:bf}
+\begin{tabularx}{\linewidth}{@{}p{1.1cm}p{3.1cm}p{4.3cm}X@{}}
+\toprule
+Code & Besoin & Réalisation observée & Preuve / statut \\
+\midrule
+BF01 & Collecte centralisée multi-sources & \texttt{soc\_platform/collector/ingestion.py} (REST), \texttt{syslog.py} (UDP/TCP \texttt{:514}), file Redis Streams & \emph{Partiel}~: conforme au code et couvert par \texttt{test\_ingestion.py} / \texttt{test\_syslog\_parser.py} ; flux pfSense \emph{non prouvé en cible} (F-26) \\
+BF02 & Normalisation des événements et alertes & \texttt{normalizer/schema.py} (\texttt{NormalizedEvent}), quatre adaptateurs, \texttt{db/store.py} & \emph{Conforme au code + test}~: \texttt{test\_normalizer.py}, \texttt{test\_schema.py} ; UTC imposé et \texttt{ml\_score} borné entre 0 et 1 \\
+BF03 & Corrélation par règles déclaratives & \texttt{correlation/engine.py}, dix fichiers \texttt{YAML} \texttt{frequency} / \texttt{sequence}, opérateurs fermés & \emph{Conforme au code + test}~: \texttt{test\_correlation\_engine.py}, \texttt{test\_beaconing\_correlation.py} ; \emph{résidu}~: cooldown de 60~s (F-07) \\
+BF04 & Incidents et cycle de vie & \texttt{incident/manager.py}, graphe de transitions, seuil \texttt{INCIDENT\_MIN\_SEVERITY} & \emph{Conforme au code + test}~: \texttt{test\_p0\_compliance.py}, refus HTTP 409 sur transition invalide ; audit \texttt{incident\_transitions} \\
+BF05 & Enrichissement Threat Intelligence & \texttt{enrichment/ti.py}, \texttt{manager.py}, cache TTL et limiteur, persistance & \emph{Partiel}~: connecteurs optionnels conformes au code et testés en best-effort ; \emph{non prouvé en cible}~: verdicts réels de VirusTotal, MISP et ClamAV \\
+BF06 & Réponse automatisée SOAR & \texttt{soar/playbook.py}, \texttt{runner.py}, \texttt{actions.py}, dix playbooks \texttt{YAML} & \emph{Conforme au code + test}~: \texttt{test\_soar\_playbook.py}, \texttt{test\_pipeline\_e2e.py}, gate \texttt{requires\_approval} corrigé (F-03) \\
+BF07 & Interface analyste & Huit vues React, filtres partagés, CRUD exposé, palette de commandes & \emph{Partiel}~: vue d'ensemble conforme au code ; détail incident, timeline et enrichissements à finaliser ; \emph{cible non prouvée} derrière un hôte distant (F-28) \\
+BF08 & CRUD API incidents, alertes, playbooks & \texttt{api/server.py}, \texttt{api/playbooks\_api.py}, \texttt{api/rules\_api.py}, OpenAPI & \emph{Conforme au code + test}~: \texttt{test\_p0\_api.py}, documentation \texttt{/docs} ; \emph{résidu}~: privilège de configuration non séparé (F-18) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+La traçabilité complète exigence $\leftrightarrow$ composant $\leftrightarrow$ preuve est reportée en \cref{annexe:conformite} ; le présent tableau en est la synthèse orientée conception.
+
+\subsection{Besoins non fonctionnels BNF01--BNF09}
+
+Les besoins non fonctionnels portent sur la qualité de service, la sécurité et la maintenabilité. Ils ne se confondent pas avec des résultats expérimentaux : lorsqu'un script de mesure existe mais n'a pas été exécuté sur l'infrastructure visée, le statut reste « non prouvé en environnement cible ».
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Besoins non fonctionnels et niveau de preuve.}
+\label{tab:bnf}
+\begin{tabularx}{\linewidth}{@{}p{1.1cm}p{3.1cm}p{4.3cm}X@{}}
+\toprule
+Code & Besoin & Réalisation observée & Preuve / statut \\
+\midrule
+BNF01 & Performance et latence & Hypertable \texttt{events}, index \texttt{timestamp} et \texttt{source\_ip}, script \texttt{bench\_perf.py} & \emph{Non prouvé en environnement cible}~: 82~ms de latence médiane du \texttt{store} mesurées sur cinq appels locaux ; banc 2\,000 événements / lots de 100 fourni mais non exécuté sur VM \\
+BNF02 & Robustesse, au-moins-une-fois & Redis Streams, \texttt{XREADGROUP}, \texttt{XACK} après stockage, DLQ et \texttt{/health/worker} & \emph{Partiel}~: conforme au code et testé avec une file en mémoire ; \emph{cible non prouvée}~: persistance AOF et rejeu réel non mesurés \\
+BNF03 & Sécurité, authentification, secrets & Clé \texttt{X-API-Key}, comparaison \texttt{hmac.compare\_digest}, RBAC serveur, CSRF double-submit, secrets par environnement & \emph{Partiel}~: code et tests conformes ; \emph{configuration active non conforme}~: \texttt{AUTH\_DISABLED=true} (F-01) et secrets historiques à révoquer (F-30) \\
+BNF04 & Traçabilité et audit & Tables \texttt{actions} et \texttt{incident\_transitions}, \texttt{playbook\_runs.log}, \texttt{human\_approved} & \emph{Conforme au code + test}~: écritures \texttt{append-only}, activité humaine explicitement distinguée de l'automatique \\
+BNF05 & Disponibilité et observabilité & \texttt{/health}, \texttt{/health/worker}, \texttt{/readyz}, métriques Prometheus, journaux JSON & \emph{Partiel}~: conforme au code ; \emph{à durcir}~: \texttt{/metrics} non authentifié et ssl PostgreSQL désactivé (F-20) \\
+BNF06 & Déploiement reproductible & \texttt{docker-compose.yml}, \texttt{.env.example}, image multi-cible, procédure \texttt{DEPLOYMENT\_VM\_PFSENSE.md} & \emph{Partiel}~: compose conforme au code (ports \texttt{5432}/\texttt{6379} retirés, Redis \texttt{requirepass}) ; \emph{à prouver en cible}~: conteneurs à recréer et procédure pfSense à exécuter \\
+BNF07 & Maintenabilité et configuration déclarative & \texttt{config/models.py}, chargeur \texttt{YAML}, dix règles et dix playbooks, paramètres Pydantic & \emph{Conforme au code + test}~: \texttt{test\_config\_loader.py} ; le catalogue \texttt{RULES\_CATALOG.md} n'est pas la source de vérité \\
+BNF08 & Démonstration et scénarios & \texttt{scripts/demo\_scenarios.py}, \texttt{scripts/bench\_perf.py}, sept scénarios annotés, trois agents & \emph{Partiel}~: jeux de données et scripts conformes au code ; \emph{cible non prouvée}~: captures VM/pfSense et preuves de soutenance à produire \\
+BNF09 & Modèle de menace simplifié et testabilité & Jeu d'opérateurs fermé, moteur de corrélation sans entrée/sortie, projection MITRE en phases & \emph{Partiel}~: testabilité conforme au code et couverte par les tests de corrélation ; couverture MITRE relevée de 25~\% (5 techniques sur 20) et tests adversariaux partiellement non probants (F-27) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Planification Scrum reconstituée}
+
+\paragraph{Avertissement méthodologique.} Aucun artefact Scrum historique (compte rendu de \emph{daily}, tablier de sprint, revue archivée) n'est disponible dans le workspace. La planification présentée ici est une \emph{reconstitution rétrospective} à partir de trois livrables datés : le rapport d'architecture du 13/10, le jeu de rejeu annoté du 17/11 et la revue de sécurité du 27/11. Elle s'appuie sur la nature itérative et incrémentale des systèmes de détection, telle que documentée dans la littérature \citep{larman2003}, mais elle ne doit pas être lue comme la preuve d'une organisation agile effectivement tenue semaine par semaine.
+
+\paragraph{Rôles et rituels reconstitués.} Le rôle de \emph{Product Owner} est porté par le cahier des charges externe : les identifiants BF01--BF08 et BNF01--BNF09 en constituent le produit backlog. Le rôle de \emph{Scrum Master} est fonctionnel, attaché à la coordination des revues ; le nom de la personne et la taille exacte de l'équipe ne sont pas établis. L'équipe de développement est déduite des deux sous-systèmes, \texttt{agent/} et \texttt{soc\_platform/}, auxquels s'ajoutent le frontend et le volet déploiement. Les rituels sont reconstruits de la même manière : le \emph{sprint planning} correspond à la sélection des exigences réalisées dans l'incrément, la \emph{revue de sprint} aux dates de livrables, et la \emph{rétrospective} aux constats F-01--F-30. Les \emph{daily meetings} ne peuvent être ni confirmés ni datés.
+
+\paragraph{Backlog et définition de la fin.} Le produit backlog est ordonné par dépendance fonctionnelle : BF01 et BF02 (collecte et schéma commun) précèdent BF03 et BF04 (corrélation et incidents) ; BF06 et BF08 (réponse et API) rendent la chaîne actionnable ; BF07 et BF05 (interface et enrichissement) améliorent l'exploitabilité ; BNF02 et BNF04 sont transverses dès le premier incrément. La définition de fin reconstituée exige, pour chaque élément, une implémentation lisible, un test correspondant, une entrée dans la matrice de conformité et l'absence de secret en dur. Cette définition est un idéal de conception ; les éléments partiels du \cref{tab:bnf} montrent qu'elle n'a pas été atteinte uniformément.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Sprints reconstitués sur douze semaines ; les jalons datés sont les seules preuves historiques.}
+\label{tab:sprints}
+\begin{tabularx}{\linewidth}{@{}p{1.3cm}p{1.3cm}p{5.2cm}X@{}}
+\toprule
+Sprint & Semaines & Objectif et incrément & Livrable / preuve \\
+\midrule
+1 -- Fondations & 1--3 & Séparation capteur / SOC, modèle relationnel, capture Scapy et premiers détecteurs & Rapport d'architecture du \textbf{13/10} : \emph{conforme au code et au document} ; environnement cible \emph{non prouvé} \\
+2 -- Collecte et corrélation & 4--6 & Points d'entrée REST et syslog, file Redis Streams, normalisation, moteur \texttt{frequency} et \texttt{sequence} & Incrément \emph{conforme au code}, couvert par \texttt{test\_ingestion.py}, \texttt{test\_normalizer.py}, \texttt{test\_correlation\_engine.py} ; aucun jalon daté autonome \\
+3 -- Réponse et restitution & 7--9 & Incidents, SOAR et playbooks, interface analyste, jeu de rejeu annoté & Jeu pcap du \textbf{17/11} : sept scénarios, 2\,030 paquets, trois agents, adresses RFC 5737 ; \emph{code + test}, rejeu VM \emph{non exécuté} \\
+4 -- Validation et durcissement & 10--12 & Métriques ML, indicateur de menace, revue STRIDE/MITRE et correctifs & Revue de sécurité du \textbf{27/11} : 30 constats F-01--F-30, 413 fonctions \texttt{test\_*} déclarées (jusqu'à 419 exécutés selon les documents de validation), 36 tests frontend ; \emph{cible non prouvée} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le \cref{tab:sprints} et la \cref{fig:gantt} donnent la représentation temporelle de cette reconstitution. La lecture doit rester critique : un jalon daté atteste d'un livrable, pas d'un rituel agile, et le sprint~4 demeure incomplet puisque plusieurs constats restent ouverts ou partiels au 27/11.
+
+\section{Architecture haut niveau et frontières de confiance}
+
+L'architecture globale repose sur une séparation physique entre la détection locale et la corrélation centrale. Cette séparation contribue à limiter le rayon d'impact d'un composant compromis, principe central des architectures sans périmètre implicite \citep{nist800207} et des contrôles de segmentation du CIS v8 \citep{cisv8}. Quatre réseaux Docker structurent le déploiement : \texttt{ingest} pour les agents et la collecte, \texttt{data} pour PostgreSQL et Redis, \texttt{ui} pour la restitution, \texttt{soc} pour la supervision. La \cref{fig:architecture-globale} montre les services, les ports exposés et les flux de confiance.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  scale=0.90,transform shape,font=\scriptsize,
+  arr/.style={-{Stealth[length=2mm]},semithick,black!65},
+  box/.style={draw=black!55,rounded corners,align=center,inner sep=4pt},
+  svc/.style={box,fill=blue!6,minimum width=2.35cm,minimum height=0.72cm},
+  store/.style={box,fill=gray!12,minimum width=2.35cm,minimum height=0.72cm},
+  ext/.style={box,fill=orange!10,minimum width=2.35cm,minimum height=0.72cm},
+  zone/.style={draw=black!40,dashed,rounded corners,inner sep=8pt},
+  lbl/.style={font=\tiny,black!70,align=center}
+]
+\node[svc] (a1) at (-5.5,6.5) {agent-1\\rejeu pcap};
+\node[svc] (a2) at (-5.5,5.4) {agent-2\\rejeu pcap};
+\node[svc] (a3) at (-5.5,4.3) {agent-3\\rejeu pcap};
+\node[svc] (sys) at (-5.5,3.1) {collecteur syslog\\:514 (non publié)};
+\node[ext] (blk) at (-5.5,1.6) {API blocage agent\\:9100 (HTTPS, clé)};
+\node[ext] (pf) at (-8.2,3.1) {VM / pfSense\\scénario cible};
+\node[svc,fill=blue!12] (api) at (0,4.4) {soc-api\\:8001 (exposé)};
+\node[lbl,below=5pt] at (api.south) {réside sur \texttt{ingest}, \texttt{data}, \texttt{ui}, \texttt{soc}};
+\node[store] (redis) at (-2.5,0.5) {Redis 7\\:6379 interne\\Streams + cache};
+\node[store] (pg) at (1.0,0.5) {TimescaleDB 16\\:5432 interne\\13 tables};
+\node[svc] (dash) at (4.4,4.4) {dashboard :8501\\(réseau \texttt{ui})};
+\node[ext] (front) at (7.4,6.4) {React / Vite\\hôte :5173};
+\node[store] (mon) at (4.4,1.3) {réseau \texttt{soc}\\/health, /metrics\\journaux};
+\begin{scope}[on background layer]
+\node[zone,fit=(a1)(a3)(sys)(blk),label={[lbl]above:\texttt{ingest} -- collecte et prévention}] {};
+\node[zone,fit=(redis)(pg),label={[lbl]below:\texttt{data} -- non exposé}] {};
+\node[zone,fit=(dash),label={[lbl]above:\texttt{ui}}] {};
+\node[zone,fit=(mon),label={[lbl]below:\texttt{soc} -- supervision interne}] {};
+\end{scope}
+\draw[arr] (a1.east) -- (api.west);
+\draw[arr] (a2.east) -- node[lbl,above]{\texttt{/events/idps}} (api.west);
+\draw[arr] (a3.east) -- (api.west);
+\draw[arr,dashed] (pf.east) -- node[lbl,above]{scénario cible :514 (F-26)} (sys.west);
+\draw[arr] (sys.east) -- node[lbl,above]{\texttt{NormalizedEvent}} (api.west);
+\draw[arr] (api.south west) .. controls (-4.2,2.5) .. node[lbl,below]{\texttt{block\_ip} :9100} (blk.east);
+\draw[arr] (api.south west) -- node[lbl,left]{XADD / XACK} (redis.north east);
+\draw[arr] (api.south) -- node[lbl,right]{SQL} (pg.north);
+\draw[arr] (api.east) -- node[lbl,above]{lecture API} (dash.west);
+\draw[arr] (front.south west) .. controls (5.3,5.8) .. node[lbl,above]{HTTPS, CORS} (api.north east);
+\draw[arr] (api.east) .. controls (3.2,2.5) .. node[lbl,below]{observabilité} (mon.west);
+\end{tikzpicture}
+\caption{Architecture globale, réseaux Docker et frontières de confiance. Seuls les ports \texttt{:8001} et \texttt{:8501} sont publiés sur l'hôte ; \texttt{:514} et \texttt{:9100} restent internes, et \texttt{:5432} / \texttt{:6379} ne sont jamais exposés.}
+\label{fig:architecture-globale}
+\end{figure}
+
+La lecture de la \cref{fig:architecture-globale} appelle quatre précisions. Premièrement, les trois agents du compose ne sniffent pas le réseau : ils rejouent le même fichier \texttt{demo\_traffic.pcap} avec des identifiants \texttt{agent\_id} et des segments distincts, ce qui rend la corrélation multi-capteurs réellement multi-processus mais ne valide pas la capture live (F-12). Deuxièmement, le collecteur syslog est démarré dans le \texttt{lifespan} de l'API mais son port n'est pas publié et son ACL est limitée à la boucle sur l'instance active : le flux pfSense décrit dans la procédure de démonstration est une cible, pas un résultat (F-26). Troisièmement, la correction F-02 retire la publication de \texttt{5432} et \texttt{6379} et impose \texttt{requirepass} à Redis, mais elle n'est effective qu'après recréation des conteneurs. Quatrièmement, les réseaux ne sont pas déclarés \texttt{internal: true} et \texttt{soc-api} appartient simultanément aux quatre réseaux : la segmentation est donc logique plus que physique et reste un risque résiduel (F-29). Le service \texttt{dashboard} est commenté dans le compose ; l'interface React est lancée à part sur \texttt{:5173}, ce qui confirme l'obsolescence de l'état « absent » décrit au \S~13 du rapport d'architecture.
+
+\section{Architecture du capteur IDPS}
+
+Le capteur est un processus autonome qui peut fonctionner sans la plateforme centrale. Sa conception place l'horodatage du \emph{paquet} -- et non celui du traitement -- à la base de toutes les fenêtres glissantes : c'est cette décision qui rend un rejeu de \texttt{pcap} comparable à une capture réelle. La \cref{fig:capteur} résume les flux internes, depuis la capture \texttt{Scapy} jusqu'à la remontée REST et à l'API de blocage \citep{scapy}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  scale=0.92,transform shape,font=\scriptsize,
+  arr/.style={-{Stealth[length=2mm]},semithick,black!65},
+  box/.style={draw=black!55,rounded corners,align=center,inner sep=4pt},
+  capbox/.style={box,fill=blue!7,minimum width=4.2cm,minimum height=0.65cm},
+  dec/.style={box,fill=orange!10,minimum width=4.2cm,minimum height=0.65cm},
+  aux/.style={box,fill=gray!10,minimum width=3.1cm,minimum height=0.65cm},
+  lbl/.style={font=\tiny,black!70,align=center}
+]
+\node[capbox] (snif) at (0,6.3) {PacketSniffer -- \texttt{Scapy} promiscuous, \texttt{store=0}};
+\node[capbox] (pq) at (0,5.1) {file \texttt{PACKET\_QUEUE} (thread-safe)};
+\node[capbox] (ex) at (0,3.9) {\texttt{extract\_packet\_data(packet, ts)}\\horodatage du paquet, jamais du traitement};
+\node[dec] (det) at (0,2.2) {DetectionEngine -- huit détecteurs\\SYN flood, UDP flood, port scan, ARP spoof\\DNS exfiltration, tunnel DNS, beaconing C2, anomalie ML};
+\node[aux] (ml) at (4.3,3.7) {MLEnsemble\\15 features, RandomForest calibré\\+ Isolation Forest, ONNX + HMAC\\cache TTL 10~s};
+\node[dec] (dcs) at (0,0.6) {Décision : \texttt{monitor / alert / ask / block / drop}\\cooldown 60~s par couple (IP, type)};
+\node[aux] (prev) at (-3.9,-0.8) {Prévention locale\\blacklist fichier + SQLite\\\texttt{iptables} / \texttt{netsh}, TCP RST\\\texttt{is\_blockable\_ip()}};
+\node[aux] (gui) at (3.6,0.5) {GUI Tkinter\\file \texttt{GUI\_QUEUE}, table d'événements};
+\node[aux] (log) at (-3.9,-2.3) {Logger\\SQLite + \texttt{ids.log}\\rotation 5~Mo};
+\node[aux] (rep) at (3.6,-2.3) {soc\_reporter\\POST \texttt{/events/idps}\\lot de 20, flush 2~s};
+\node[dec] (blk) at (0,-3.7) {API blocage locale :9100\\HTTPS + clé API (appel SOC)};
+\node[aux] (soc) at (3.6,-3.7) {SOC central};
+\draw[arr] (snif.south) -- (pq.north);
+\draw[arr] (pq.south) -- (ex.north);
+\draw[arr] (ex.south) -- (det.north);
+\draw[arr] (det.east) -- node[lbl,above]{score} (ml.west);
+\draw[arr,dashed] (ml.south) .. controls (3.6,2.5) .. (dcs.east);
+\draw[arr] (det.south) -- (dcs.north);
+\draw[arr] (dcs.south west) -- (prev.north east);
+\draw[arr] (dcs.east) -- (gui.west);
+\draw[arr] (dcs.south) .. controls (-1.0,-1.5) .. (log.north east);
+\draw[arr] (dcs.south east) -- (rep.north west);
+\draw[arr] (rep.south) -- (soc.north);
+\draw[arr,dashed] (soc.west) -- node[lbl,below]{\texttt{block\_ip} :9100} (blk.east);
+\draw[arr] (blk.north) -- (prev.south east);
+\end{tikzpicture}
+\caption{Architecture interne du capteur : capture, huit détecteurs, décision, prévention, interface, journalisation et couplage avec le SOC.}
+\label{fig:capteur}
+\end{figure}
+
+La cascade de décision est ordonnée : ignore-loopback, contrôle de la blacklist, limite de débit, score ML mis en cache, évaluation des huit détecteurs, cooldown de 60~s puis décision finale. Le garde-fou \texttt{is\_blockable\_ip()} exclut boucle, link-local, multicast, broadcast et adresse nulle avant toute écriture en blacklist ; les plages privées restent bloquables parce qu'elles constituent la cible privilégiée du laboratoire. Le sous-système ML utilise quinze features, un \texttt{RandomForest} calibré et un \texttt{Isolation Forest}, avec artefacts \texttt{ONNX} protégés par HMAC obligatoire depuis la correction F-13 ; le cache de 10~s et les données d'entraînement simulées restent toutefois des limites ouvertes (F-17, F-23). Enfin, la remontée vers le SOC et l'API de blocage constituent deux frontières distinctes : la première est authentifiée par \texttt{X-API-Key}, la seconde par une clé statique et TLS encore auto-signé sur certaines instances (F-10, F-14).
+
+\section{Architecture SOC en couches}
+
+La plateforme centrale est organisée en huit couches dont les dépendances sont injectées, ce qui permet de tester le moteur sans Redis ni TimescaleDB. La \cref{fig:soc-couches} présente la chaîne de collecte à la restitution ; le séquencement de la réponse est détaillé séparément dans la \cref{fig:sequence-soar}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  scale=0.93,transform shape,font=\scriptsize,
+  arr/.style={-{Stealth[length=2mm]},semithick,black!65},
+  box/.style={draw=black!55,rounded corners,align=center,inner sep=4pt,minimum height=0.65cm},
+  ingbox/.style={box,fill=blue!7,minimum width=6.4cm},
+  core/.style={box,fill=gray!10,minimum width=3.0cm},
+  ana/.style={box,fill=orange!9,minimum width=3.0cm},
+  lbl/.style={font=\tiny,black!70,align=center}
+]
+\node[ingbox] (ing) at (0,6.2) {1. Collecte -- REST \texttt{/events}, \texttt{/events/batch}, \texttt{/events/idps} ; syslog UDP/TCP 514};
+\node[ingbox] (q) at (0,4.9) {2. File durable Redis Streams -- XADD, XREADGROUP, XACK après stockage};
+\node[ingbox] (w) at (0,3.6) {3. Worker -- lecture groupe, persistance, acquittement, DLQ};
+\node[ingbox] (norm) at (0,2.3) {4. Normalisation -- quatre adaptateurs : IDPS, syslog, Suricata, Zeek};
+\node[core] (db) at (-3.3,0.5) {5. Persistance\\TimescaleDB\\13 tables, hypertable \texttt{events}};
+\node[ana] (corr) at (0,0.5) {6. Corrélation\\\texttt{frequency} / \texttt{sequence}\\dix règles \texttt{YAML}};
+\node[ana] (inc) at (3.3,0.5) {7. Incidents\\graphe d'états\\NEW $\to$ CONTAINED};
+\node[ana] (soar) at (3.3,-1.1) {8. SOAR\\dix playbooks, TTL\\audit \texttt{actions}};
+\node[core] (rest) at (0,-2.2) {Restitution -- API CRUD, dashboard, indicateur de menace};
+\draw[arr] (ing.south) -- node[lbl,right]{validation Pydantic} (q.north);
+\draw[arr] (q.south) -- node[lbl,right]{XREADGROUP} (w.north);
+\draw[arr] (w.south) -- (norm.north);
+\draw[arr] (norm.south west) -- node[lbl,left]{\texttt{insert\_many}} (db.north);
+\draw[arr] (norm.south) -- node[lbl,right]{pipeline} (corr.north);
+\draw[arr] (corr.east) -- node[lbl,above]{alerte} (inc.west);
+\draw[arr] (inc.south) -- node[lbl,right]{\texttt{run()}} (soar.north);
+\draw[arr] (soar.south west) .. controls (1.6,-2.0) .. (rest.east);
+\draw[arr] (db.south) .. controls (-2.2,-1.7) .. (rest.west);
+\draw[arr,dashed] (soar.east) .. controls (5.6,0.0) .. node[lbl,right]{\texttt{block\_ip}} (ing.east);
+\end{tikzpicture}
+\caption{Architecture en couches de la plateforme SOC. Les dépendances du pipeline sont injectées : la corrélation est pure, la persistance est idempotente et la réponse est auditable.}
+\label{fig:soc-couches}
+\end{figure}
+
+\paragraph{Collecte et transport.} L'API est construite par une fabrique \texttt{create\_app()} \citep{fastapi} : les tests substituent une file en mémoire et omettent le pipeline, tandis que \texttt{scripts/run\_api.py} assemble migrations Alembic, \texttt{AsyncEventStore}, moteur de corrélation chargé depuis les \texttt{YAML}, incidents et effecteurs. Les messages syslog sont interprétés selon \texttt{RFC 5424} \citep{rfc5424} et convertis en \texttt{ssh\_auth\_failure} avec projection \texttt{T1110}. La file \citep{redistreams} garantit une livraison au moins une fois par \texttt{XADD} persistant et \texttt{XACK} différé jusqu'au stockage ; l'idempotence est assurée en aval par \texttt{ON CONFLICT DO NOTHING} sur le triplet \texttt{(agent\_id, fingerprint, timestamp)}.
+
+\paragraph{Normalisation et stockage.} Le schéma commun \texttt{NormalizedEvent} porte notamment \texttt{agent\_id}, \texttt{timestamp} converti en UTC, \texttt{event\_type}, les adresses et ports, \texttt{user\_name}, \texttt{host}, \texttt{rule\_id}, \texttt{severity}, \texttt{raw\_message}, \texttt{mitre\_technique} et \texttt{ml\_score}. Quatre adaptateurs couvrent les alertes JSON du capteur, syslog, \texttt{eve.json} de Suricata et les sorties TSV de Zeek. Une source inexploitable retourne \texttt{None} : la ligne est écartée sans interrompre le collecteur. Le stockage s'appuie sur une hypertable TimescaleDB \citep{jensen2017}, dont la partition temporelle impose la présence de \texttt{timestamp} dans la clé primaire et dans tout index unique.
+
+\paragraph{Analyse, incident et réponse.} Le moteur de corrélation est déterministe et sans entrée/sortie : fenêtres glissantes par règle et par groupe \texttt{group\_by}, alias de champs, opérateurs \texttt{eq/neq/in/not\_in/contains/regex/gt/lt/gte/lte}. Dix règles \texttt{YAML} sont présentes, dont une règle de séquence ; les six entrées de \texttt{RULES\_CATALOG.md} sont donc incomplètes. Le service d'incidents impose un graphe de transitions et journalise chaque changement dans une table dédiée, conformément aux pratiques de traitement d'incidents \citep{nist80061}. Le \texttt{SoarRunner} exécute dix playbooks via des effecteurs injectés et trace chaque action.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  scale=0.90,transform shape,font=\scriptsize,
+  arr/.style={-{Stealth[length=1.8mm]},semithick,black!70},
+  head/.style={draw=black!60,rounded corners,fill=blue!7,align=center,inner sep=3pt,minimum height=0.85cm},
+  note/.style={draw=black!45,rounded corners,fill=gray!9,align=center,inner sep=3pt,font=\tiny},
+  lbl/.style={font=\tiny,black!70,align=center}
+]
+\node[head] (p0) at (0,0) {Corrélation};
+\node[head] (p1) at (2.3,0) {IncidentService};
+\node[head] (p2) at (4.6,0) {SoarRunner\\gate};
+\node[head] (p3) at (6.9,0) {playbook\\plan()};
+\node[head] (p4) at (9.2,0) {table \texttt{actions}};
+\node[head] (p5) at (11.5,0) {BlockManager};
+\node[head] (p6) at (13.8,0) {API agent\\:9100};
+\draw[dash pattern=on 2pt off 2pt,black!35] (0,-0.5) -- (0,-11.4);
+\draw[dash pattern=on 2pt off 2pt,black!35] (2.3,-0.5) -- (2.3,-11.4);
+\draw[dash pattern=on 2pt off 2pt,black!35] (4.6,-0.5) -- (4.6,-11.4);
+\draw[dash pattern=on 2pt off 2pt,black!35] (6.9,-0.5) -- (6.9,-11.4);
+\draw[dash pattern=on 2pt off 2pt,black!35] (9.2,-0.5) -- (9.2,-11.4);
+\draw[dash pattern=on 2pt off 2pt,black!35] (11.5,-0.5) -- (11.5,-11.4);
+\draw[dash pattern=on 2pt off 2pt,black!35] (13.8,-0.5) -- (13.8,-11.4);
+\draw[arr] (0,-1) -- node[lbl,above]{\texttt{open\_incident(alert)}} (2.3,-1);
+\node[note] at (2.3,-1.8) {incident \texttt{NEW}, référence \texttt{SOC-AAAAMMJJ-HHMMSS-XXXX}};
+\draw[arr] (2.3,-2.7) -- node[lbl,above]{\texttt{run(alert, incident\_id)}} (4.6,-2.7);
+\draw[arr] (4.6,-3.7) -- node[lbl,above]{\texttt{plan(playbook, requires\_approval)}} (6.9,-3.7);
+\draw[arr] (6.9,-4.7) -- node[lbl,above]{\texttt{human\_approved}} (4.6,-4.7);
+\draw[arr] (4.6,-5.8) -- node[lbl,above]{insert\_action} (9.2,-5.8);
+\node[note] at (6.9,-6.9) {si \texttt{requires\_approval} sans approbateur : \texttt{blocked\_ips.status = pending}, aucun appel agent (F-03 corrigé)};
+\draw[arr] (4.6,-8.0) -- node[lbl,above]{\texttt{block(ip, ttl, human\_approved)}} (11.5,-8.0);
+\draw[arr] (11.5,-9.0) -- node[lbl,above]{HTTPS POST \texttt{/block} + clé} (13.8,-9.0);
+\node[note] at (11.5,-9.8) {exécution locale \texttt{iptables} / \texttt{netsh}, TTL côté SOC};
+\draw[arr] (4.6,-10.7) -- node[lbl,above]{\texttt{transition(CONTAINED)}} (2.3,-10.7);
+\node[note] at (2.3,-11.5) {écriture \texttt{append-only} dans \texttt{incident\_transitions}};
+\end{tikzpicture}
+\caption{Séquence de réponse SOAR : alerte, incident, planification, gate \texttt{requires\_approval}, audit dans \texttt{actions}, appel de l'agent puis transition \texttt{CONTAINED}.}
+\label{fig:sequence-soar}
+\end{figure}
+
+La \cref{fig:sequence-soar} illustre le correctif F-03. Lorsqu'un playbook porte \texttt{requires\_approval: true}, le déclenchement automatique produit une ligne \texttt{pending} dans \texttt{blocked\_ips} sans contacter le capteur. L'approbation explicite d'un analyste senior, via \texttt{/block/\{id\}/approve} ou une exécution manuelle, positionne \texttt{human\_approved} à vrai, déclenche l'appel \texttt{block\_ip} et met à jour l'incident en \texttt{CONTAINED}. Les tests dédiés \texttt{test\_plan\_requires\_approval\_keeps\_block\_pending}, \texttt{test\_runner\_requires\_approval\_keeps\_block\_pending}, \texttt{test\_block\_effector\_honours\_approval\_flag} et \texttt{test\_runner\_manual\_playbook\_is\_explicit\_approval} couvrent ce chemin au niveau code. La validation sur VM reste à réaliser, notamment parce que le TTL n'est pas appliqué par l'API de blocage de l'agent (F-14).
+
+\section{Modèle de données}
+
+Le schéma relationnel compte treize tables : dix tables structurantes et trois tables de support. La \cref{fig:schema-bdd} en donne la vue logique ; elle ne reprend que des colonnes effectivement déclarées dans \texttt{soc\_platform/db/models.py} et renvoie pour le détail à \cref{annexe:schema}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  scale=0.88,transform shape,font=\scriptsize,
+  arr/.style={-{Stealth[length=1.6mm]},semithick,black!60},
+  tb/.style={draw=black!55,rounded corners,align=center,inner sep=3pt,fill=gray!9,minimum width=2.7cm,minimum height=0.78cm},
+  hy/.style={tb,fill=blue!9},
+  aud/.style={tb,fill=orange!9},
+  zone/.style={draw=black!40,dashed,rounded corners,inner sep=7pt},
+  lbl/.style={font=\tiny,black!70,align=center}
+]
+\node[hy] (agents) at (-5.0,4.5) {\texttt{agents}\\PK \texttt{agent\_id}\\api\_key\_hash, last\_seen};
+\node[hy] (events) at (-2.0,4.5) {\texttt{events} -- hypertable\\PK \texttt{(event\_id, timestamp)}\\UNIQUE \texttt{(agent\_id, fingerprint, timestamp)}};
+\node[tb] (alerts) at (-2.0,2.3) {\texttt{alerts}\\décision \texttt{monitor/block/drop/allow}\\lien logique vers \texttt{events}};
+\node[tb] (inc) at (1.2,4.5) {\texttt{incidents}\\référence unique\\statut, sévérité, phase};
+\node[aud] (tr) at (1.2,2.3) {\texttt{incident\_transitions}\\from\_status / to\_status\\actor\_type, playbook\_run\_id};
+\node[tb] (obs) at (4.6,4.5) {\texttt{observables}\\UNIQUE (incident, type, value)};
+\node[tb] (enr) at (4.6,2.3) {\texttt{enrichments}\\source, verdict, detail JSONB};
+\node[tb] (pb) at (-5.0,-0.2) {\texttt{playbooks}\\PK \texttt{playbook\_id}\\requires\_approval, definition};
+\node[tb] (pbr) at (-2.0,-0.2) {\texttt{playbook\_runs}\\PK \texttt{run\_id}\\statut, log JSONB};
+\node[tb] (bip) at (-5.0,-1.8) {\texttt{blocked\_ips}\\TTL obligatoire\\statut pending/approved/rejected};
+\node[aud] (act) at (-2.0,-1.8) {\texttt{actions}\\human\_approved\\justification, metadata};
+\node[tb] (rules) at (1.2,-0.2) {\texttt{rules}\\PK \texttt{rule\_id}\\definition JSONB};
+\node[tb] (assets) at (4.6,-0.2) {\texttt{assets}\\ip unique, criticality\\étiquettes (texte)};
+\begin{scope}[on background layer]
+\node[zone,fit=(agents)(alerts),label={[lbl]above:Sources et événements}] {};
+\node[zone,fit=(inc)(enr),label={[lbl]above:Incidents et contexte}] {};
+\node[zone,fit=(pb)(act),label={[lbl]below:SOAR et audit}] {};
+\node[zone,fit=(rules)(assets),label={[lbl]below:Configuration et inventaire}] {};
+\end{scope}
+\draw[arr] (agents.east) -- (events.west);
+\draw[arr] (events.south) -- (alerts.north);
+\draw[arr] (alerts.east) -- (inc.west);
+\draw[arr] (inc.south) -- (tr.north);
+\draw[arr] (inc.east) -- (obs.west);
+\draw[arr] (obs.south) -- (enr.north);
+\draw[arr] (inc.south west) .. controls (0.0,0.4) .. (pbr.north east);
+\draw[arr] (pb.south) -- (pbr.west);
+\draw[arr] (pbr.south west) -- (act.north east);
+\draw[arr] (alerts.south west) .. controls (-3.4,0.8) .. (bip.north east);
+\node[lbl] at (0.0,-3.2) {Enums natifs : \texttt{incident\_status}, \texttt{severity\_level}, \texttt{attack\_phase} -- rejeu idempotent : \texttt{ON CONFLICT DO NOTHING}};
+\end{tikzpicture}
+\caption{Schéma logique des treize tables. L'hypertable \texttt{events}, les clés composites et les deux tables d'audit constituent les points de conception structurants.}
+\label{fig:schema-bdd}
+\end{figure}
+
+Trois contraintes expliquent l'essentiel du modèle. D'abord, TimescaleDB exige que la colonne de partitionnement figure dans la clé primaire et dans les index uniques : \texttt{events} porte donc une clé primaire composite \texttt{(event\_id, timestamp)} et une unicité étendue \texttt{(agent\_id, fingerprint, timestamp)}, fondement de l'idempotence du rejeu. Ensuite, \texttt{alerts.event\_id} est un lien logique sans contrainte de clé étrangère, TimescaleDB interdisant de référencer une hypertable. Enfin, la migration initiale compile le DDL depuis la métadonnée SQLAlchemy avant d'appeler \texttt{create\_hypertable}, ce qui garantit la cohérence entre le modèle déclaratif et le schéma déployé. Les tables \texttt{actions} et \texttt{incident\_transitions} sont append-only ; \texttt{blocked\_ips} impose \texttt{expires\_at > blocked\_at} et distingue les blocages \texttt{pending}, \texttt{approved} et \texttt{rejected}. La rétention de 90~jours n'est appliquée qu'à \texttt{events}, ce qui constitue une limite de gouvernance des données (F-20).
+
+\section{Modélisation des menaces}
+
+L'analyse STRIDE est appliquée aux six points de passage où une frontière de confiance est franchie. Le \cref{tab:stride} identifie les catégories pertinentes, les contrôles déjà présents et les résidus datés du 27/11/2026. Il ne s'agit pas d'une revue de conformité normative mais d'une modélisation de conception : chaque ligne distingue ce qui est implémenté, ce qui est testé et ce qui demeure à valider en environnement cible.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Analyse STRIDE par composant frontière.}
+\label{tab:stride}
+\begin{tabularx}{\linewidth}{@{}p{2.0cm}p{6.0cm}X@{}}
+\toprule
+Composant & Analyse STRIDE & Contrôles, preuve et résidu \\
+\midrule
+Collecte REST / syslog & \textbf{T}~: usurpation de \texttt{agent\_id} (F-04) et injection syslog sans ACL fiable (F-06) ; \textbf{S}~: titre d'agent forgé ; \textbf{I}~: événements falsifiés & \emph{Code + test}~: \texttt{X-API-Key}, \texttt{hmac.compare\_digest}, validation Pydantic, anti-spoofing \texttt{X-Forwarded-For} ; \emph{résidu}~: \texttt{AUTH\_DISABLED=true} sur l'instance (F-01), \texttt{:514} non publié (F-26) \\
+File Redis Streams & \textbf{T}~: injection d'entrées dans \texttt{soc:events} ; \textbf{I}~: lecture du cache TI ; \textbf{D}~: acquittement prématuré ou suppression d'entrées & \emph{Code + test}~: AOF, \texttt{requirepass}, \texttt{XACK} après stockage, DLQ ; \emph{cible}~: correction F-02 à appliquer par recréation des conteneurs, Redis sans TLS (F-20) \\
+Normalisation & \textbf{T}~: libellés non reconnus basculés en \texttt{unknown} (F-08) ; \textbf{I}~: corrélation due à des champs mal typés & \emph{Code + test}~: schéma commun, UTC forcé, \texttt{ml\_score} borné, quatre adaptateurs ; \emph{résidu}~: seuils agent / SOC désynchronisés (F-21), contrat de features instable (F-23) \\
+API SOC & \textbf{S}~: élévation de privilège ; \textbf{T}~: mutations non sollicitées ; \textbf{I}~: fuite de détails d'exception ; \textbf{D}~: modification des règles et des playbooks & \emph{Code + test}~: RBAC dérivé serveur (F-05 corrigé), CSRF double-submit (F-19 partiel), messages d'erreur stabilisés (F-30), garde-fou \texttt{WEBHOOK\_ALLOWED\_HOSTS} (F-18) ; \emph{résidu}~: aucun rôle dédié à la configuration \\
+SOAR et effecteurs & \textbf{T}~: blocage non approuvé ; \textbf{I}~: fausse approbation ; \textbf{D}~: blocage permanent par TTL ignoré côté agent & \emph{Code + test}~: gate \texttt{requires\_approval} (F-03 corrigé), audit \texttt{human\_approved}, TTL SQL, garde-fou \texttt{is\_blockable\_ip()} ; \emph{cible}~: clé statique, certificat auto-signé et TTL agent à traiter (F-10, F-14, F-15) \\
+Frontend analyste & \textbf{I}~: XSS stocké via \texttt{innerHTML} / \texttt{unsafe\_allow\_html} ; \textbf{T}~: état d'authentification simulé ; \textbf{D}~: origines CORS / CSP codées en dur & \emph{Code + test}~: cookie \texttt{HttpOnly}, CSRF, absence de \texttt{localStorage} pour les clés, sourcemaps désactivées ; \emph{résidu}~: \texttt{authenticated=true} et \texttt{localhost} figés (F-28), XSS dashboard (F-19) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le \cref{tab:mitre} examine ensuite la couverture MITRE ATT\&CK technique par technique \citep{mitreattack}, en distinguant la détection prévue, la détection réellement observée dans le code et le statut des correctifs au 27/11/2026. Cette lecture s'inscrit dans la logique de kill chain \citep{hutchins2011} : une technique couverte en bout de chaîne ne l'est que si la remontée, la corrélation \emph{et} la réponse restent cohérentes.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Couverture MITRE ATT\&CK : statut réel au 27/11/2026 et constats associés.}
+\label{tab:mitre}
+\begin{tabularx}{\linewidth}{@{}p{1.8cm}p{2.8cm}p{3.4cm}p{2.2cm}X@{}}
+\toprule
+Technique & Tactique / vecteur & Détection attendue & Statut réel & Références et précision \\
+\midrule
+\texttt{T1046} & Reconnaissance, port scan & Détecteur agent et règle \texttt{port\_scan} & \emph{Partiel} & La règle est \texttt{Medium} alors que \texttt{INCIDENT\_MIN\_SEVERITY=High} exclut la création d'incident ; le seuil agent est de 10 ports uniques / 10~s, contournable par étalement (F-09) \\
+\texttt{T1110} & Accès initial, force brute SSH & Syslog \texttt{Failed password} puis règle \texttt{ssh\_bruteforce} & \emph{Partiel} & Chaîne \emph{code + test} opérationnelle (10 échecs / 60~s, groupe \texttt{src\_ip}), mais injection syslog usurpable (F-06) et chemin pfSense inopérant (F-26) \\
+\texttt{T1499} & Impact, déni de service & Règles \texttt{syn\_flood} et \texttt{udp\_flood} & \emph{Non corrélé} & Cooldown de 60~s (F-07) et seuils divergents : UDP 500 / 5~s côté agent contre 100 / 5~s côté SOC, SYN 100 / 5~s contre 100 / 10~s (F-21) \\
+\texttt{T1557} & MITM, ARP spoofing & Détecteur ARP puis règle \texttt{arp\_spoofing} & \emph{Partiel} & Réponses ARP unicast seulement : le broadcast est exclu au sniffing, donc les ARP gratuits sont invisibles (F-16) ; seuil SOC 2 / 10~s contre 2 / 60~s côté agent \\
+\texttt{T1071} & C2, DNS tunneling et beaconing & \texttt{dns\_tunneling} et \texttt{c2\_beaconing} & \emph{Partiel} & Mapping corrigé (F-08) et \texttt{requires\_approval} appliqué (F-03) ; aucun blocage automatique, dépendance au volume et au cooldown (F-07), heuristique longueur/TXT sans exploitation de \texttt{dns\_rcode} (F-16, F-23) \\
+\texttt{T1048.003} & Exfiltration par canal alternatif DNS & Règle \texttt{dns\_exfiltration} & \emph{Partiel} & Seuil 100 requêtes / 60~s côté SOC ; résultat dépendant du volume remonté et du cooldown (F-07, F-21) \\
+\texttt{T1562.001} & Évasion, modification de règles & Contrôle de l'API \texttt{/rules} et des playbooks & \emph{Non couvert} & Aucune séparation entre privilège de configuration et privilège d'analyste ; la modification par API avec rechargement automatique reste ouverte aux rôles écriture (F-18 partiel) \\
+\texttt{T1195.002} & Chaîne d'approvisionnement, artifact de modèle & HMAC sur \texttt{.pkl}, \texttt{.onnx} et features & \emph{Corrigé (code + tests)} & Vérification HMAC obligatoire et clé faible retirée (F-13) ; artefacts à resigner après rotation de \texttt{ML\_MODEL\_HMAC\_KEY}, validation cible non effectuée \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+L'indicateur de menace relevé dans le travail parallèle donne un score de 51,6/100 avec la qualification « Élevé », une confiance de 0,85 et une couverture MITRE de 25~\% (5 techniques sur 20). Ce chiffre mesure la couverture déclarée de l'indicateur, pas l'efficacité opérationnelle de l'instance. En particulier, les 72 tests adversariaux annoncés « PASS » ne prouvent pas la sécurité de l'instance active : plusieurs d'entre eux sont des répliques de code ou des assertions textuelles, et n'exercent pas la fabrique \texttt{create\_app()} réelle (F-27). La modélisation des menaces doit donc être lue comme un inventaire de contrôles et de résidus, non comme une certification.
+
+\section{Environnement de travail}
+
+\paragraph{Chaîne Python et conteneurs.} Le code cible Python $\geq 3{,}11$ ; l'intégration continue utilise Python 3.11 et l'image Docker \texttt{python:3.12-slim}, retenue parce que les roues \texttt{numpy} ne sont pas disponibles en \texttt{cp313}. Un seul \texttt{docker/Dockerfile} produit deux images par \texttt{--target} : \texttt{agent} (Scapy, scikit-learn, \texttt{libpcap-dev}, \texttt{tshark}) et \texttt{soc} (FastAPI, asyncpg), cette dernière ne contenant pas la chaîne d'imports de capture \citep{docker}. L'orchestration Compose définit les réseaux \texttt{ingest}, \texttt{data}, \texttt{ui} et \texttt{soc}, les volumes \texttt{pgdata} et \texttt{redisdata}, le profil ponctuel \texttt{init} pour \texttt{pcapgen}, et la mise à l'échelle \texttt{soc-api} avec un identifiant de consommateur distinct par réplique.
+
+\paragraph{Données, file et observabilité.} L'image \texttt{timescale/timescaledb:2.14.0-pg16} est épinglée pour reproductibilité ; Redis \texttt{7.4-alpine} démarre avec \texttt{--appendonly yes --requirepass} et aucun port n'est publié sur l'hôte. Les points de santé \texttt{/health}, \texttt{/health/worker} et \texttt{/readyz}, les journaux JSON et les métriques Prometheus \citep{prometheus} alimentent les \texttt{healthcheck} Compose et la supervision \texttt{soc}. Le \texttt{/metrics} reste toutefois non authentifié et utilise le chemin brut comme label (F-20).
+
+\paragraph{Interface et outillage documentaire.} Le frontend est une application React 18 servie par Vite \citep{react}, avec huit vues, une palette \texttt{Ctrl/Cmd+K} et des tests dédiés (\texttt{CommandPalette.test.jsx}, \texttt{ThreatIntelligence.test.jsx}) ; trente-six tests frontend sont annoncés dans les documents de validation. Le rapport est produit avec TeX Live en chaîne \texttt{pdflatex} -- \texttt{bibtex} -- \texttt{pdflatex}, sans \texttt{latexmk}, \texttt{biber} ni \texttt{xelatex}. Les figures sont natives TikZ et les tableaux emploient \texttt{booktabs} et \texttt{tabularx}.
+
+\paragraph{Intégration continue et profils TI.} Le workflow \texttt{.github/workflows/ci.yml} enchaîne quatre jobs : \texttt{lint} (Ruff, Black), \texttt{security} (\texttt{pip-audit}, Bandit, Gitleaks, Trivy), \texttt{tests} (PostgreSQL 16 et Redis 7 éphémères, \texttt{alembic upgrade head}, \texttt{pytest --cov-fail-under=80}, rejeu \texttt{test\_replay\_e2e.py} et \texttt{test\_pipeline\_e2e.py}) et \texttt{docker-build} des deux cibles. Les effectifs de tests doivent être énoncés avec précision : 413 fonctions \texttt{test\_*} déclarées, jusqu'à 419 exécutés selon les documents de validation, et 36 tests frontend. Le profil TI \texttt{docker-compose.ti.yml} ajoute MISP et ClamAV en option ; ses valeurs par défaut faibles et son image non épinglée restent à traiter (F-24, F-29). Aucun secret n'est reproduit dans ce rapport : seules des variables d'environnement et des valeurs fictives RFC 5737 sont mentionnées \citep{rfc5737}.
+
+\section{Conclusion du chapitre}
+
+Le système conçu se décompose en un capteur autonome et une plateforme SOC corrélée, reliés par une collecte REST/syslog et une file durable. Cinq décisions structurent la conception : l'horodatage du paquet comme base commune au live et au rejeu ; un schéma d'événement normalisé et idempotent ; un moteur de corrélation pur piloté par dix règles \texttt{YAML} ; un cycle de vie d'incident audité ; une réponse SOAR conditionnée à un gate d'approbation et à un TTL. Le modèle de données et les frontières de confiance ont été explicités, puis confrontés aux catégories STRIDE et à huit techniques MITRE ATT\&CK dont le statut réel reste majoritairement partiel.
+
+La planification en quatre sprints et douze semaines est une reconstitution rétrospective, adossée aux seuls jalons datés disponibles. Elle ne remplace pas des artefacts agile absents. De même, la distinction entre « conforme au code », « prouvé par test » et « à prouver en environnement cible » est maintenue tout au long du chapitre : les preuves VM/pfSense, la capture live, l'efficacité des blocages et la sécurité de l'instance active demeurent des perspectives de validation. Le chapitre suivant décrit l'implémentation de ces choix, en entrant dans le détail des pipelines de détection, d'apprentissage et de restitution.

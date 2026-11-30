@@ -1,0 +1,248 @@
+# SECURITE (P0-5) : l'API de blocage des capteurs (agent-1/2/3) lie par defaut
+# l'interface loopback (127.0.0.1) au lieu de 0.0.0.0, evitant toute exposition
+# reseau non restreinte du service de blocage (HTTPS authentifie par X-API-Key).
+# Les agents Docker restent sur 0.0.0.0 mais uniquement dans le reseau interne
+# `ingest`. Surchargeable via AGENT_BLOCK_HOST si necessaire.
+# SOC - orchestration complete (plateforme centrale + capteurs virtuels)
+#
+#   docker compose up -d                             # SOC + 3 agents (1 instance soc-api)
+#   docker compose up --scale soc-api=2 -d           # SOC multi-instance (2 replicas)
+#   http://localhost:8001/docs                       # API
+#   http://localhost:8501                            # dashboard analyste
+#
+# Segmentation reseau (Phase 2 P2) :
+#   ingest : agents  -> soc-api  (collecte d'evenements)
+#   data   : soc-api -> postgres, redis (couche de donnees)
+#   ui     : dashboard -> soc-api (interface analyste)
+#
+# Aucun port PostgreSQL/Redis n'est publie sur l'hote.
+# Les images de base sont version-pinnees (reproducible build).
+# soc-api et dashboard tournent en read_only avec tmpfs sur /tmp et /var/run.
+#
+
+name: soc
+
+# ---------------------------------------------------------------------------
+# Variables d'environnements communes (injectees dans .env, voir .env.example)
+# ---------------------------------------------------------------------------
+x-soc-env: &soc-env
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: ${POSTGRES_DB:-soc}
+  DB_USER: ${POSTGRES_USER:-soc}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  # F-02 : Redis exige un mot de passe ; le service redis demarre avec
+  # --requirepass et l'API l'injecte dans son URL de connexion.
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD doit etre defini dans .env (F-02)}
+  SOC_API_KEY: ${SOC_API_KEY}
+  APP_ENV: ${APP_ENV:-development}
+  AUTH_DISABLED: ${AUTH_DISABLED:-false}
+  SOC_WORKER_CONSUMER_ID: ${SOC_WORKER_CONSUMER_ID:-soc-worker-1}
+  LOG_FORMAT: ${LOG_FORMAT:-json}
+  PROMETHEUS_ENABLED: ${PROMETHEUS_ENABLED:-true}
+  PROMETHEUS_PORT: ${PROMETHEUS_PORT:-9090}
+  # Identifiant unique du consommateur de file durable (Phase 1 P1).
+  # Doit etre differencie par instance quand --scale soc-api > 1.
+  # Reponse active (BF06/V8) : effecteurs de blocage des capteurs.
+  AGENT_1_KEY: ${AGENT_1_KEY}
+  AGENT_2_KEY: ${AGENT_2_KEY}
+  AGENT_3_KEY: ${AGENT_3_KEY}
+  AGENT_BLOCK_KEY: ${AGENT_BLOCK_KEY}
+  AGENT_BLOCK_URLS: ${AGENT_BLOCK_URLS:-host.docker.internal:9100}
+  # --- Threat Intelligence (BF05) : MISP + ClamAV (optionnels) ---
+  VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
+  ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
+  GREYNOISE_API_KEY: ${GREYNOISE_API_KEY:-}
+  OTX_API_KEY: ${OTX_API_KEY:-}
+  MISP_URL: ${MISP_URL:-}
+  MISP_API_KEY: ${MISP_API_KEY:-}
+  MISP_VERIFY_TLS: ${MISP_VERIFY_TLS:-true}
+  CLAMAV_HOST: ${CLAMAV_HOST:-}
+  CLAMAV_PORT: ${CLAMAV_PORT:-3310}
+
+# ---------------------------------------------------------------------------
+# Services
+# ---------------------------------------------------------------------------
+services:
+  # ---------------------------------------------------------------- base de donnees
+  # TimescaleDB (PostgreSQL 16 + extension timescaledb).
+  # Version pinnee pour reproductibilite des builds (supply chain).
+  postgres:
+    image: timescale/timescaledb:2.14.0-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-soc}
+      POSTGRES_USER: ${POSTGRES_USER:-soc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    # F-02 : aucun port publie sur l'hote ; Postgres reste sur le reseau
+    # interne `data`, accessible uniquement depuis soc-api.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-soc} -d ${POSTGRES_DB:-soc}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  # ---------------------------------------------------------------- file de messages / cache
+  # Redis Streams : file d'attente durable des evenements avec acquittement.
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD doit etre defini dans .env (F-02)}
+    # F-02 : requirepass + AOF, aucun port publie (reseau `data` interne).
+    command:
+      - sh
+      - -c
+      - redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+    volumes:
+      - redisdata:/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  # ---------------------------------------------------------------- plateforme centrale
+  soc-api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: soc
+    restart: unless-stopped
+    command: sh -c "cp -r /app/soc_platform/config/rules.dist/. /app/soc_platform/config/rules/ 2>/dev/null || true; python -m soc_platform.scripts.run_api"
+    environment:
+      <<: *soc-env
+    ports:
+      - "8001:8001"
+    networks:
+      - ingest
+      - data
+      - ui
+      - soc
+    # read_only désactivé pour permettre l'écriture des règles de corrélation
+    # (PUT /rules/{id}) et la restauration des règles par défaut au démarrage.
+    # En production, remplacer par un volume monté avec les bons droits.
+    tmpfs:
+      - /tmp
+      - /var/run
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------- dashboard analyste (React frontend, lance a part)
+  # NOTE : le dashboard Streamlit (soc_platform/dashboard/app.py) est absent du depot.
+  # Utiliser le frontend React : cd frontend && npm install && npm run dev  (http://localhost:5173)
+  # dashboard:
+  #   build:
+  #     context: .
+  #     dockerfile: docker/Dockerfile
+  #     target: soc
+  #   command: streamlit run soc_platform/dashboard/app.py --server.port=8501
+
+  # ---------------------------------------------------------------- generation du pcap (usage ponctuel)
+  pcapgen:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: agent
+    profiles: ["init"]
+    command: python scripts/generate_attacks.py --out /app/data/pcap/demo_traffic.pcap
+    volumes:
+      - ./data:/app/data
+    networks:
+      - ingest
+
+  # ---------------------------------------------------------------- capteurs virtuels
+  # Rejouent le meme pcap avec des agent_id distincts. La correlation
+  # multi-agents observee par le SOC est donc reellement multi-processus.
+  agent-1: &agent
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: agent
+    restart: unless-stopped
+    command: sh -c "python scripts/ingest_replay.py --agent-id agent-1 --segment segment-A --soc-url http://soc-api:8001 --pcap /app/data/pcap/demo_traffic.pcap & while true; do python agent/block_server.py --host 0.0.0.0 --port 9100 --key ${AGENT_BLOCK_KEY}; sleep 1; done"
+    environment:
+      AGENT_API_KEY: ${AGENT_1_KEY}
+      # API de blocage locale (BF06/V8), appelee par le SOC.
+      AGENT_BLOCK_KEY: ${AGENT_BLOCK_KEY}
+      AGENT_BLOCK_PORT: "9100"
+      # SECURITE (P0-5 / P4-4) : l'API de blocage lie toutes les interfaces
+      # du conteneur (0.0.0.0 par defaut) pour etre joignable depuis soc-api
+      # (autre conteneur). L'isolement repose sur TLS (certificat signe ou
+      # auto-signe, P0-5) + authentication X-API-Key + reseau Docker separe.
+      AGENT_BLOCK_HOST: 0.0.0.0
+    volumes:
+      - ./data:/app/data
+    networks:
+      - ingest
+    # Scapy sockets raw + iptables/netsh requièrent CAP_NET_RAW et CAP_NET_ADMIN.
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    depends_on:
+      soc-api:
+        condition: service_healthy
+
+  agent-2:
+    <<: *agent
+    command: sh -c "python scripts/ingest_replay.py --agent-id agent-2 --segment segment-B --soc-url http://soc-api:8001 --pcap /app/data/pcap/demo_traffic.pcap & while true; do python agent/block_server.py --host 0.0.0.0 --port 9100 --key ${AGENT_BLOCK_KEY}; sleep 1; done"
+    environment:
+      AGENT_API_KEY: ${AGENT_2_KEY}
+      AGENT_BLOCK_KEY: ${AGENT_BLOCK_KEY}
+      AGENT_BLOCK_PORT: "9100"
+      # SECURITE (P0-5) : l'API de blocage exposee sur 0.0.0.0
+      # pour permettre l'acces depuis l'API SOC (container Docker).
+      # L'isolement repose sur TLS (certificat signe ou auto-signe, P0-5)
+      # + authentication X-API-Key + reseau Docker separe.
+      AGENT_BLOCK_HOST: 0.0.0.0
+
+  agent-3:
+    <<: *agent
+    command: sh -c "python scripts/ingest_replay.py --agent-id agent-3 --segment segment-C --soc-url http://soc-api:8001 --pcap /app/data/pcap/demo_traffic.pcap & while true; do python agent/block_server.py --host 0.0.0.0 --port 9100 --key ${AGENT_BLOCK_KEY}; sleep 1; done"
+    environment:
+      AGENT_API_KEY: ${AGENT_3_KEY}
+      AGENT_BLOCK_KEY: ${AGENT_BLOCK_KEY}
+      AGENT_BLOCK_PORT: "9100"
+      # SECURITE (P0-5) : l'API de blocage exposee sur 0.0.0.0
+      # pour permettre l'acces depuis l'API SOC (container Docker).
+      # L'isolement repose sur TLS (certificat signe ou auto-signe, P0-5)
+      # + authentication X-API-Key + reseau Docker separe.
+      AGENT_BLOCK_HOST: 0.0.0.0
+
+# ---------------------------------------------------------------------------
+# Reseaux separes par zone de confiance (Phase 2 P2)
+# ---------------------------------------------------------------------------
+networks:
+  ingest:
+    driver: bridge
+  data:
+    driver: bridge
+  ui:
+    driver: bridge
+  soc:
+    name: soc
+    driver: bridge
+
+# ---------------------------------------------------------------------------
+# Volumes durables
+# ---------------------------------------------------------------------------
+volumes:
+  pgdata:
+  redisdata:

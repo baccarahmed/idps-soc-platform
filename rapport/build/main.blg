@@ -1,0 +1,56 @@
+This is BibTeX, Version 0.99d (TeX Live 2025/Debian)
+Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
+The top-level auxiliary file: build/main.aux
+A level-1 auxiliary file: chapters/00-frontmatter.aux
+A level-1 auxiliary file: chapters/introduction-generale.aux
+A level-1 auxiliary file: chapters/01-cadre-general.aux
+A level-1 auxiliary file: chapters/02-etat-art.aux
+A level-1 auxiliary file: chapters/03-analyse-conception.aux
+A level-1 auxiliary file: chapters/04-implementation.aux
+A level-1 auxiliary file: chapters/05-validation.aux
+A level-1 auxiliary file: chapters/06-audit-securite.aux
+A level-1 auxiliary file: chapters/07-conclusion.aux
+The style file: ieeetr.bst
+A level-1 auxiliary file: chapters/annexes-a-f.aux
+Database file #1: bibliographie.bib
+You've used 29 entries,
+            1876 wiz_defined-function locations,
+            631 strings with 7647 characters,
+and the built_in function-call counts, 4278 in all, are:
+= -- 416
+> -- 186
+< -- 0
++ -- 78
+- -- 49
+* -- 192
+:= -- 653
+add.period$ -- 58
+call.type$ -- 29
+change.case$ -- 29
+chr.to.int$ -- 0
+cite$ -- 29
+duplicate$ -- 116
+empty$ -- 523
+format.name$ -- 49
+if$ -- 1076
+int.to.chr$ -- 0
+int.to.str$ -- 29
+missing$ -- 0
+newline$ -- 119
+num.names$ -- 29
+pop$ -- 174
+preamble$ -- 1
+purify$ -- 0
+quote$ -- 0
+skip$ -- 91
+stack$ -- 0
+substring$ -- 0
+swap$ -- 0
+text.length$ -- 0
+text.prefix$ -- 0
+top$ -- 0
+type$ -- 0
+warning$ -- 0
+while$ -- 29
+width$ -- 31
+write$ -- 292

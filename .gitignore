@@ -1,0 +1,63 @@
+# --- Secrets : JAMAIS versionner ---
+.env
+.env.local
+.insforge/
+
+# --- Modeles et donnees entrainees ---
+*.pkl
+*.joblib
+data/ml/*
+!data/ml/.gitkeep
+
+# --- Bases de donnees ---
+*.db
+*.sqlite3
+*.sqlite
+
+# --- Journaux et traces ---
+*.log
+*.log.*
+logs/
+
+# --- Artefacts de capture ---
+data/pcap/*.pcap
+data/pcap/*.pcapng
+*.pcap
+*.pcapng
+
+# --- Artefacts Suricata / Zeek ---
+eve.json
+*.log.json
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- IDE / agents ---
+.vscode/
+.idea/
+.cursor/
+.agent/
+.agents/
+.augment/
+.claude/
+.cline/
+.github/copilot*
+.kilocode
+.qoder
+.qwen
+.roo
+.trae/
+.windsurf/
+.qodo/
+
+# --- Frontend build artifacts ---
+node_modules/
+dist/
+.superpowers/

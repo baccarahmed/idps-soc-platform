@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Drift Reference — IDPS SOC</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --bg-surface: #13161f;
+    --bg-card: rgba(19, 22, 31, 0.6);
+    --bg-hover: rgba(30, 34, 45, 0.8);
+    --border: #252a36;
+    --border-focus: #38bdf8;
+    --text: #e8eaed;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent: #38bdf8;
+    --accent-hover: #7dd3fc;
+    --critical: #ef4444;
+    --high: #f97316;
+    --medium: #f59e0b;
+    --low: #3b82f6;
+    --ok: #22c55e;
+    --radius: 12px;
+    --radius-sm: 6px;
+    --transition: 300ms ease-out;
+    --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    overflow-x: hidden;
+  }
+
+  body {
+    background:
+      radial-gradient(circle at 10% 20%, rgba(56, 189, 248, 0.06) 0%, transparent 40%),
+      radial-gradient(circle at 90% 80%, rgba(239, 68, 68, 0.04) 0%, transparent 40%),
+      var(--bg);
+    line-height: 1.5;
+  }
+
+  /* ===== Layout ===== */
+  .wrap {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 40px 24px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 40px;
+    animation: slideIn 0.6s ease-out both;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-sm);
+    background: linear-gradient(135deg, var(--accent), #0ea5e9);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #000;
+    font-weight: 800;
+    font-size: 1.25rem;
+    box-shadow: 0 0 20px rgba(56, 189, 248, 0.35);
+  }
+
+  h1 {
+    font-size: 1.75rem;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+    background: linear-gradient(90deg, var(--text), var(--text-muted));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .meta {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+
+  .badge {
+    padding: 6px 12px;
+    border-radius: 20px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .badge.ok { border-color: var(--ok); color: var(--ok); }
+
+  /* ===== Grid ===== */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 24px;
+    margin-bottom: 48px;
+  }
+
+  .card {
+    background: var(--bg-card);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    animation: fadeUp 0.6s ease-out both;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.5;
+  }
+
+  .card:nth-child(1) { animation-delay: 0.05s; }
+  .card:nth-child(2) { animation-delay: 0.1s; }
+  .card:nth-child(3) { animation-delay: 0.15s; }
+  .card:nth-child(4) { animation-delay: 0.2s; }
+
+  .card h2 {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    font-family: var(--mono);
+    font-size: 0.85rem;
+  }
+
+  .stat-row:last-child { border-bottom: none; }
+
+  .stat-label { color: var(--text-muted); }
+  .stat-value { color: var(--text); font-weight: 600; }
+
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .tag.numeric { background: rgba(56, 189, 248, 0.1); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.2); }
+
+  /* ===== Table ===== */
+  .table-wrap {
+    animation: fadeUp 0.6s ease-out 0.2s both;
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--bg-card);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  th {
+    text-align: left;
+    padding: 14px 20px;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-dim);
+    border-bottom: 1px solid var(--border);
+    background: rgba(255,255,255,0.02);
+    font-weight: 700;
+  }
+
+  td {
+    padding: 14px 20px;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    border-bottom: 1px solid rgba(255,255,255,0.02);
+    color: var(--text);
+  }
+
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg-hover); }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  .pill.ok { background: rgba(34, 197, 94, 0.1); color: var(--ok); border: 1px solid rgba(34, 197, 94, 0.2); }
+
+  .bar {
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255,255,255,0.08);
+    overflow: hidden;
+    margin-top: 4px;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--accent), #0ea5e9);
+    width: 0%;
+    animation: fillBar 1.2s ease-out forwards;
+  }
+
+  /* ===== Footer ===== */
+  footer {
+    padding: 40px 24px;
+    border-top: 1px solid var(--border);
+    color: var(--text-dim);
+    font-size: 0.8rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    animation: slideIn 0.6s ease-out 0.3s both;
+  }
+
+  /* ===== Animations ===== */
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(-12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fillBar {
+    from { width: 0%; }
+    to { width: var(--target, 60%); }
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  .pulse-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--ok);
+    display: inline-block;
+    animation: pulse 2s infinite;
+  }
+
+  /* Print friendly */
+  @media print {
+    body { background: #fff; color: #000; }
+    .card { background: #fff; border: 1px solid #ddd; color: #000; }
+    .stat-value, .stat-label { color: #000; }
+    .tag.numeric { color: #000; background: #f0f0f0; }
+    .bar-fill { background: #000 !important; }
+    .logo { color: #000; background: #38bdf8; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">IDPS</div>
+      <div>
+        <h1>Référence de Drift des Features</h1>
+        <div style="color: var(--text-muted); font-size: 0.9rem;">Système de détection d'intrusions — Couche IA/ML</div>
+      </div>
+    </div>
+    <div class="meta">
+      <span class="badge ok"><span class="pulse-dot"></span> Statut : En attente</span>
+      <span class="badge">Schema v1.0</span>
+      <span class="badge">Généré le 26/11/2026</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Modèle ML</h2>
+      <div class="stat-row"><span class="stat-label">Type</span><span class="stat-value">RandomForest + IsolationForest</span></div>
+      <div class="stat-row"><span class="stat-label">Estimateurs RF</span><span class="stat-value">200</span></div>
+      <div class="stat-row"><span class="stat-label">Profondeur max</span><span class="stat-value">20</span></div>
+      <div class="stat-row"><span class="stat-label">Calibrage</span><span class="stat-value">Isotonic</span></div>
+      <div class="stat-row"><span class="stat-label">Seuil confiance</span><span class="stat-value">0.75</span></div>
+      <div class="stat-row"><span class="stat-label">Poids RF / ISO</span><span class="stat-value">0.7 / 0.3</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Seuils de Drift</h2>
+      <div class="stat-row"><span class="stat-label">PSI max</span><span class="stat-value">0.20</span></div>
+      <div class="stat-row"><span class="stat-label">Test KS (p-valeur)</span><span class="stat-value">0.05</span></div>
+      <div class="stat-row"><span class="stat-label">Échantillons min</span><span class="stat-value">100</span></div>
+      <div class="stat-row"><span class="stat-label">Intervalle vérification</span><span class="stat-value">300 s</span></div>
+      <div style="margin-top:12px;">
+        <div class="stat-row"><span class="stat-label">Sévérité élevée</span><span class="stat-value">PSI &gt; 0.3</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Dataset d'entraînement</h2>
+      <div class="stat-row"><span class="stat-label">Source</span><span class="stat-value">unsw_train_prepared.csv</span></div>
+      <div class="stat-row"><span class="stat-label">Échantillons</span><span class="stat-value">2 000</span></div>
+      <div class="stat-row"><span class="stat-label">Features</span><span class="stat-value">15</span></div>
+      <div class="stat-row"><span class="stat-label">Classes</span><span class="stat-value">Normal / Attaque</span></div>
+      <div class="stat-row"><span class="stat-label">Graine aléatoire</span><span class="stat-value">42</span></div>
+    </div>
+
+    <div class="card">
+      <h2>État du monitoring</h2>
+      <div class="stat-row"><span class="stat-label">Drift détecté</span><span class="stat-value">Non</span></div>
+      <div class="stat-row"><span class="stat-label">Dernière vérification</span><span class="stat-value">—</span></div>
+      <div class="stat-row"><span class="stat-label">PSI global</span><span class="stat-value">—</span></div>
+      <div class="stat-row"><span class="stat-label">Features au-delà du seuil</span><span class="stat-value">Aucune</span></div>
+      <div style="margin-top:16px;">
+        <div class="tag numeric">Numérique</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Feature</th>
+          <th>Type</th>
+          <th>Moyenne</th>
+          <th>Écart-type</th>
+          <th>Min</th>
+          <th>P50</th>
+          <th>P95</th>
+          <th>Max</th>
+          <th>Asymétrie</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>packet_rate</td><td><span class="tag numeric">num</span></td>
+          <td>87.40</td><td>68.20</td><td>5.10</td><td>62.40</td><td>245.60</td><td>450.00</td><td>1.84</td>
+        </tr>
+        <tr>
+          <td>unique_ports</td><td><span class="tag numeric">num</span></td>
+          <td>12.30</td><td>14.10</td><td>1.00</td><td>8.00</td><td>32.00</td><td>60.00</td><td>2.10</td>
+        </tr>
+        <tr>
+          <td>syn_count</td><td><span class="tag numeric">num</span></td>
+          <td>23.70</td><td>31.50</td><td>0.00</td><td>11.00</td><td>82.00</td><td>150.00</td><td>2.67</td>
+        </tr>
+        <tr>
+          <td>udp_count</td><td><span class="tag numeric">num</span></td>
+          <td>18.90</td><td>27.30</td><td>0.00</td><td>6.00</td><td>64.00</td><td>100.00</td><td>2.34</td>
+        </tr>
+        <tr>
+          <td>icmp_count</td><td><span class="tag numeric">num</span></td>
+          <td>2.10</td><td>4.80</td><td>0.00</td><td>0.00</td><td>9.00</td><td>20.00</td><td>3.10</td>
+        </tr>
+        <tr>
+          <td>packet_size_avg</td><td><span class="tag numeric">num</span></td>
+          <td>142.60</td><td>89.40</td><td>30.00</td><td>125.40</td><td>290.10</td><td>850.00</td><td>1.56</td>
+        </tr>
+        <tr>
+          <td>unique_dst_ips</td><td><span class="tag numeric">num</span></td>
+          <td>4.20</td><td>5.60</td><td>1.00</td><td>3.00</td><td>11.00</td><td>20.00</td><td>2.45</td>
+        </tr>
+        <tr>
+          <td>connection_duration</td><td><span class="tag numeric">num</span></td>
+          <td>84.30</td><td>112.70</td><td>0.00</td><td>45.20</td><td>280.30</td><td>600.00</td><td>2.98</td>
+        </tr>
+        <tr>
+          <td>tcp_flags_variety</td><td><span class="tag numeric">num</span></td>
+          <td>3.10</td><td>2.40</td><td>1.00</td><td>3.00</td><td>7.00</td><td>10.00</td><td>1.34</td>
+        </tr>
+        <tr>
+          <td>payload_size_avg</td><td><span class="tag numeric">num</span></td>
+          <td>118.70</td><td>134.20</td><td>0.00</td><td>85.10</td><td>280.40</td><td>1200.00</td><td>2.45</td>
+        </tr>
+        <tr>
+          <td>bytes_in_out_ratio</td><td><span class="tag numeric">num</span></td>
+          <td>1.45</td><td>1.87</td><td>0.01</td><td>0.95</td><td>4.20</td><td>10.00</td><td>2.80</td>
+        </tr>
+        <tr>
+          <td>unique_dst_ports_per_conn</td><td><span class="tag numeric">num</span></td>
+          <td>8.40</td><td>11.20</td><td>1.00</td><td>4.00</td><td>24.00</td><td>50.00</td><td>2.67</td>
+        </tr>
+        <tr>
+          <td>src_port_variety</td><td><span class="tag numeric">num</span></td>
+          <td>6.20</td><td>9.80</td><td>1.00</td><td>3.00</td><td>15.00</td><td>60.00</td><td>3.12</td>
+        </tr>
+        <tr>
+          <td>time_between_packets</td><td><span class="tag numeric">num</span></td>
+          <td>0.84</td><td>2.15</td><td>0.00</td><td>0.45</td><td>3.20</td><td>15.00</td><td>3.45</td>
+        </tr>
+        <tr>
+          <td>hour_of_day</td><td><span class="tag numeric">num</span></td>
+          <td>12.40</td><td>6.80</td><td>0.00</td><td>13.00</td><td>22.00</td><td>23.00</td><td>0.12</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>
+    <div>
+      <strong>IDPS SOC Platform</strong> — Système de Détection et Prévention d'Intrusion<br>
+      Couche IA/ML — Surveillance du drift de distribution des features
+    </div>
+    <div style="font-family: var(--mono); font-size: 0.75rem;">
+      drift_reference.json · Généré automatiquement · Non contractuel sans validation analyste
+    </div>
+  </footer>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Reponse SOAR au balisage C2 : triage humain obligatoire avant tout blocage.
+id: analyze_c2_beaconing
+name: "Analyse balisage C2"
+description: "Marque l'incident en investigation et notifie l'analyste ; aucun blocage automatique (F-03, detection experimental)."
+enabled: true
+trigger: auto
+requires_approval: true
+steps:
+  - action: set_status
+    params:
+      status: TRIAGED
+  - action: set_status
+    params:
+      status: INVESTIGATING
+  - action: notify
+    params:
+      channel: dashboard
+      level: high

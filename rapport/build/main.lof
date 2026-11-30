@@ -1,0 +1,28 @@
+\babel@toc {french}{}\relax 
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {1.1}{\ignorespaces Chaîne de détection et de réponse, du paquet horodaté à la transition \texttt {CONTAINED}.}}{20}{figure.caption.11}%
+\contentsline {figure}{\numberline {1.2}{\ignorespaces Planification itérative reconstituée à partir des livrables datés du projet.}}{22}{figure.caption.12}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {2.1}{\ignorespaces Couches de défense complémentaires, du contrôle réseau à la gouvernance de la réponse.}}{27}{figure.caption.13}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {3.1}{\ignorespaces Architecture globale, réseaux Docker et frontières de confiance. Seuls les ports \texttt {:8001} et \texttt {:8501} sont publiés sur l'hôte ; \texttt {:514} et \texttt {:9100} restent internes, et \texttt {:5432} / \texttt {:6379} ne sont jamais exposés.}}{38}{figure.caption.25}%
+\contentsline {figure}{\numberline {3.2}{\ignorespaces Architecture interne du capteur : capture, huit détecteurs, décision, prévention, interface, journalisation et couplage avec le SOC.}}{39}{figure.caption.26}%
+\contentsline {figure}{\numberline {3.3}{\ignorespaces Architecture en couches de la plateforme SOC. Les dépendances du pipeline sont injectées : la corrélation est pure, la persistance est idempotente et la réponse est auditable.}}{39}{figure.caption.27}%
+\contentsline {figure}{\numberline {3.4}{\ignorespaces Séquence de réponse SOAR : alerte, incident, planification, gate \texttt {requires\_approval}, audit dans \texttt {actions}, appel de l'agent puis transition \texttt {CONTAINED}.}}{40}{figure.caption.31}%
+\contentsline {figure}{\numberline {3.5}{\ignorespaces Schéma logique des treize tables. L'hypertable \texttt {events}, les clés composites et les deux tables d'audit constituent les points de conception structurants.}}{41}{figure.caption.32}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {4.1}{\ignorespaces Pipeline de détection locale : les garde-fous précèdent les détecteurs, la décision est prise après cooldown et la remontée REST reste découplée de la prévention.}}{47}{figure.caption.39}%
+\contentsline {figure}{\numberline {4.2}{\ignorespaces Pipeline d'inférence : intégrité des artefacts, ensemble pondéré, cache d'affichage, explication et surveillance de dérive.}}{55}{figure.caption.44}%
+\contentsline {figure}{\numberline {4.3}{\ignorespaces Calcul de l'indicateur de menace : six facteurs, tendance absorbée par une contribution, confiance et avertissements.}}{57}{figure.caption.45}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {5.1}{\ignorespaces Protocole de rejeu : la banque pcap alimente trois agents aux rôles séparés, le SOC assure la corrélation et le scoring compare les détections à la vérité terrain. Le scoring de rappel est calculé localement par le script de rejeu ; le SOC fournit la traçabilité des alertes et des incidents.}}{62}{figure.caption.47}%
+\contentsline {figure}{\numberline {5.2}{\ignorespaces Métriques d'évaluation du modèle calibré sur l'échantillon équilibré UNSW-NB15 de $2\,000$ échantillons. Les valeurs sont reprises telles qu'elles figurent dans le rapport d'entraînement.}}{66}{figure.caption.49}%
+\contentsline {figure}{\numberline {5.3}{\ignorespaces Latences disponibles. À gauche, médiane du store sur cinq appels et coût d'inférence approximatif. À droite, limite supérieure imposée au rejeu par le test : la barre grise matérialise la borne, pas une durée observée.}}{68}{figure.caption.50}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {6.1}{\ignorespaces Surface d'attaque du laboratoire et état des corrections au 27/11/2026. Aucune valeur secrète n'est représentée.}}{73}{figure.caption.52}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }

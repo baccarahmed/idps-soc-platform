@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rapport Académique — Modèles de Machine Learning dans l'IDPS/SOC</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;700&family=Lora:ital,wght@0,400;0,700;1,400&display=swap');
+
+        :root {
+            --bg: #0b0c10;
+            --surface: #1a1b26;
+            --card: #1f2030;
+            --border: #33364a;
+            --text: #e8eaed;
+            --text-muted: #9aa0b2;
+            --accent: #6366f1;
+            --accent-hover: #818cf8;
+            --ok: #22c55e;
+            --warn: #f59e0b;
+            --critical: #ef4444;
+            --radius: 8px;
+            --shadow: 0 10px 30px -10px rgba(0,0,0,0.5);
+        }
+
+        * { box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: 'Lora', serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* ===== IMPRESSION PDF ===== */
+        @media print {
+            body { background: #ffffff !important; color: #000000 !important; }
+            .no-print, .mermaid { display: block !important; }
+            a { color: #000000 !important; text-decoration: none; }
+            .page-break { page-break-before: always; }
+            .no-break { page-break-inside: avoid; }
+            h1, h2, h3, h4 { color: #000000 !important; }
+            code { background: #f4f4f4 !important; color: #d63384 !important; border: 1px solid #ddd; }
+        }
+
+        /* ===== LAYOUT ===== */
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+
+        /* ===== HEADER ===== */
+        header {
+            background: linear-gradient(135deg, #0b0c10 0%, #1a1b26 100%);
+            border-bottom: 1px solid var(--border);
+            padding: 60px 20px;
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        header h1 {
+            font-size: 2.2rem;
+            margin: 0 0 12px;
+            color: #fff;
+            letter-spacing: -0.02em;
+        }
+
+        header .subtitle {
+            font-size: 1.1rem;
+            color: var(--text-muted);
+            margin: 0 0 24px;
+        }
+
+        .meta {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            flex-wrap: wrap;
+            margin-top: 24px;
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            font-family: 'Source Code Pro', monospace;
+        }
+
+        .meta span {
+            padding: 6px 14px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+
+        /* ===== TYPOGRAPHIE ===== */
+        h2 {
+            font-size: 1.6rem;
+            margin: 48px 0 20px;
+            color: var(--text);
+            border-left: 4px solid var(--accent);
+            padding-left: 16px;
+            letter-spacing: -0.01em;
+        }
+
+        h3 {
+            font-size: 1.25rem;
+            margin: 32px 0 12px;
+            color: var(--accent-hover);
+        }
+
+        h4 {
+            font-size: 1.05rem;
+            margin: 24px 0 8px;
+            color: var(--text-muted);
+        }
+
+        p { margin: 0 0 16px; }
+
+        .lead {
+            font-size: 1.1rem;
+            color: var(--text-muted);
+            border-left: 3px solid var(--border);
+            padding-left: 16px;
+            margin: 24px 0;
+            font-style: italic;
+        }
+
+        /* ===== CARTES / ALERTES ===== */
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin: 24px 0;
+            box-shadow: var(--shadow);
+        }
+
+        .card h4 { margin-top: 0; color: var(--accent-hover); }
+
+        .alert {
+            padding: 16px 20px;
+            border-radius: var(--radius);
+            margin: 20px 0;
+            font-size: 0.95rem;
+        }
+
+        .alert-info { background: rgba(56, 189, 248, 0.1); border: 1px solid var(--info); color: #38bdf8; }
+        .alert-warn { background: rgba(245, 158, 11, 0.1); border: 1px solid var(--warn); color: var(--warn); }
+        .alert-critical { background: rgba(239, 68, 68, 0.1); border: 1px solid var(--critical); color: var(--critical); }
+
+        /* ===== CODE ===== */
+        code {
+            font-family: 'Source Code Pro', monospace;
+            font-size: 0.85em;
+            background: var(--surface);
+            color: #c792ea;
+            padding: 2px 6px;
+            border-radius: 4px;
+            border: 1px solid var(--border);
+        }
+
+        pre {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px;
+            overflow-x: auto;
+            margin: 20px 0;
+        }
+
+        pre code {
+            background: transparent;
+            color: #e8eaed;
+            padding: 0;
+            border: none;
+            font-size: 0.85rem;
+        }
+
+        /* ===== TABLEAUX ===== */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 24px 0;
+            background: var(--card);
+        }
+
+        th, td {
+            border: 1px solid var(--border);
+            padding: 10px 14px;
+            text-align: left;
+            font-size: 0.9rem;
+        }
+
+        th { background: var(--surface); color: var(--accent-hover); }
+
+        /* ===== DIAGRAMMES ===== */
+        .diagram-wrapper {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin: 32px 0;
+            text-align: center;
+        }
+
+        .diagram-wrapper h4 {
+            margin-top: 0;
+            text-align: center;
+            color: var(--accent-hover);
+        }
+
+        .mermaid {
+            max-width: 100%;
+            margin: 0 auto;
+        }
+
+        .diagram-caption {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 12px;
+            font-style: italic;
+        }
+
+        /* ===== GLOSSAIRE ===== */
+        .glossary dt {
+            font-weight: 700;
+            color: var(--accent-hover);
+            margin-top: 16px;
+        }
+        .glossary dd {
+            margin: 4px 0 12px 20px;
+            color: var(--text-muted);
+        }
+
+        /* ===== FOOTER ===== */
+        footer {
+            margin-top: 80px;
+            padding: 40px 20px;
+            border-top: 1px solid var(--border);
+            text-align: center;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .page-break { page-break-before: always; }
+        .no-break { page-break-inside: avoid; }
+
+        .badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-right: 6px;
+        }
+        .badge-ml { background: rgba(99, 102, 241, 0.15); color: var(--accent-hover); border: 1px solid rgba(99, 102, 241, 0.3); }
+        .badge-sec { background: rgba(239, 68, 68, 0.15); color: var(--critical); border: 1px solid rgba(239, 68, 68, 0.3); }
+        .badge-arch { background: rgba(34, 197, 94, 0.15); color: var(--ok); border: 1px solid rgba(34, 197, 94, 0.3); }
+
+        .instructions {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin: 40px 0;
+        }
+        .instructions ol { margin: 0; padding-left: 20px; }
+        .instructions li { margin-bottom: 10px; color: var(--text-muted); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <!-- ============ EN-TÊTE ============ -->
+    <header>
+        <h1>Rapport Académique</h1>
+        <p class="subtitle">Modèles de Machine Learning intégrés dans la plateforme IDPS / SOC</p>
+        <div class="meta">
+            <span>Auteur : Développeur IA Senior</span>
+            <span>Sujet : Analyse technique des modèles ML</span>
+            <span>Date : 25 novembre 2026</span>
+            <span>Langue : Français</span>
+        </div>
+    </header>
+
+    <!-- ============ SOMMAIRE ============ -->
+    <div class="card">
+        <h2>Sommaire</h2>
+        <ol style="margin: 0; padding-left: 20px; color: var(--text-muted);">
+            <li><a href="#sec1">1. Résumé exécutif</a></li>
+            <li><a href="#sec2">2. Introduction et contexte</a></li>
+            <li><a href="#sec3">3. Architecture globale du composant ML</a></li>
+            <li><a href="#sec4">4. Modèle 1 : MLModel — Classificateur supervisé de base</a></li>
+            <li><a href="#sec5">5. Modèle 2 : MLEnsemble — Modèle d'ensemble hybride avancé</a></li>
+            <li><a href="#sec6">6. Comparaison et complémentarité</a></li>
+            <li><a href="#sec7">7. Intégration dans le pipeline de détection</a></li>
+            <li><a href="#sec8">8. Sécurité et intégrité des modèles</a></li>
+            <li><a href="#sec9">9. Rôle des modèles dans l'écosystème SOC</a></li>
+            <li><a href="#sec10">10. Limites et perspectives</a></li>
+            <li><a href="#sec11">11. Conclusion</a></li>
+            <li><a href="#sec12">12. Entraînement sur dataset réel et exposition du score ML</a></li>
+            <li><a href="#glossaire">Glossaire</a></li>
+        </ol>
+        <div class="instructions no-break">
+            <strong>📄 Pour générer le PDF :</strong>
+            <ol>
+                <li>Ouvrez ce fichier dans Google Chrome, Microsoft Edge ou Firefox.</li>
+                <li>Appuyez sur <code>Ctrl + P</code> (ou <code>Cmd + P</code> sur Mac).</li>
+                <li>Dans "Destination", choisissez <strong>Enregistrer au format PDF</strong>.</li>
+                <li>Cochez "Graphiques de arrière-plan" si proposé.</li>
+                <li>Cliquez sur <strong>Enregistrer</strong>.</li>
+            </ol>
+        </div>
+    </div>
+
+    <!-- ============ 1. RÉSUMÉ ============ -->
+    <section id="sec1" class="page-break">
+        <h2>1. Résumé exécutif</h2>
+        <p>Le système IDPS (Intrusion Detection and Prevention System) de la plateforme SOC intègre <strong>deux modèles de Machine Learning distincts et complémentaires</strong> : un modèle de base supervisé (<code>MLModel</code>) et un modèle d'ensemble hybride avancé (<code>MLEnsemble</code>). Leur mission commune est d'analyser en temps réel le trafic réseau capturé sur l'interface <code>eth0</code> afin de distinguer un comportement légitime d'une activité malveillante, qu'il s'agisse d'attaques connues (inondations SYN, scans de ports) ou d'anomalies inconnues (attaques zéro-day).</p>
+        <p>Ce rapport détaille l'architecture, les algorithmes, le rôle de chaque modèle, leur intégration dans le pipeline de détection, ainsi que les mécanismes de sécurité et d'intégrité qui protègent ces modèles contre l'empoisonnement et la falsification. Il est rédigé dans un style académique accessible aux étudiants en cybersécurité, analystes SOC et développeurs.</p>
+
+        <div class="diagram-wrapper">
+            <h4>Figure 1 — Architecture globale du système ML dans l'IDPS/SOC</h4>
+            <div class="mermaid">
+graph TD
+    A[Capture réseau<br/>Interface eth0] --> B[Moteur de détection<br/>detection.py]
+    B --> C[Règles statiques<br/>SYN flood, Port scan, ARP]
+    B --> D[MLModel<br/>ml_model.py]
+    B --> E[MLEnsemble<br/>ml_ensemble.py]
+    D --> F[SocReporter<br/>POST /events/idps]
+    E --> F
+    C --> F
+    F --> G[API SOC<br/>FastAPI]
+    G --> H[Worker Redis<br/>Persistance]
+    H --> I[TimescaleDB<br/>Base de données]
+    I --> J[Frontend React<br/>Tableau de bord SOC]
+            </div>
+            <p class="diagram-caption">Flux de données : capture → détection (règles + ML) → remontée d'alerte → persistence → affichage analyste.</p>
+        </div>
+    </section>
+
+    <!-- ============ 2. INTRODUCTION ============ -->
+    <section id="sec2">
+        <h2>2. Introduction et contexte</h2>
+        <h3>2.1 Qu'est-ce qu'un IDPS ?</h3>
+        <p>Un <strong>IDPS</strong> (<em>Intrusion Detection and Prevention System</em>) est un système de sécurité qui surveille le trafic réseau, détecte les activités suspectes et peut agir pour les bloquer. Dans ce projet, l'agent IDPS tourne sur la machine Linux (<code>kali</code>) et écoute l'interface réseau <code>eth0</code>. Chaque paquet capturé est analysé par un moteur de détection qui combine des règles statiques et des modèles de Machine Learning.</p>
+        <h3>2.2 Pourquoi utiliser le Machine Learning ?</h3>
+        <p>Les règles statiques (signatures connues) sont efficaces contre les attaques répertoriées, mais elles échouent face à :</p>
+        <ul>
+            <li>des variantes nouvelles d'attaques connues,</li>
+            <li>des attaques <strong>zéro-day</strong> (jamais vues auparavant),</li>
+            <li>des comportements anormaux subtils qui ne correspondent à aucune signature prédéfinie.</li>
+        </ul>
+        <p>Le Machine Learning permet de détecter ces cas en apprenant ce qu'est un trafic "normal" et en signalant ce qui s'en écarte significativement.</p>
+    </section>
+
+    <!-- ============ 3. ARCHITECTURE GLOBALE ============ -->
+    <section id="sec3" class="page-break">
+        <h2>3. Architecture globale du composant ML</h2>
+        <p>L'agent IDPS contient deux briques logicielles indépendantes qui chargent chacune leur propre modèle depuis un fichier sérialisé (<code>.pkl</code>) :</p>
+
+        <div class="diagram-wrapper">
+            <h4>Figure 2 — Architecture interne des deux modèles ML</h4>
+            <div class="mermaid">
+graph TD
+    subgraph Agent_IDPS ["Agent IDPS (launch_live.py)"]
+        direction TB
+        M1[MLModel<br/>ml_model.py<br/>RandomForest / SVM<br/>11 features<br/>Beaconing C2]
+        M2[MLEnsemble<br/>ml_ensemble.py<br/>RandomForest +<br/>Isolation Forest<br/>15 features<br/>Score confiance 0-1]
+    end
+    M1 --> DE[Moteur de détection<br/>detection.py]
+    M2 --> DE
+    DE --> SR[SocReporter<br/>SocReporter<br/>POST /events/idps]
+    SR --> API[API SOC<br/>FastAPI]
+    API --> DB[(TimescaleDB<br/>PostgreSQL)]
+            </div>
+            <p class="diagram-caption">Les deux modèles sont chargés au démarrage de l'agent. Ils traitent les mêmes données réseau avec des approches différentes, ce qui permet une détection en "défense en profondeur".</p>
+        </div>
+    </section>
+
+    <!-- ============ 4. MLMODEL ============ -->
+    <section id="sec4">
+        <h2>4. Modèle 1 : MLModel — Classificateur supervisé de base</h2>
+        <p><span class="badge badge-ml">MLModel</span> <code>MLModel</code> est le modèle historique du projet. Il est défini dans <code>agent/ml_model.py</code> et sérialisé dans le fichier <code>ml_model.pkl</code>.</p>
+        <p>C'est un <strong>modèle de Machine Learning supervisé</strong> : il apprend à partir d'exemples étiquetés (normal vs attaque) pour ensuite classifier de nouveaux exemples.</p>
+
+        <h3>4.1 Algorithme utilisé</h3>
+        <p>L'utilisateur peut choisir entre deux algorithmes :</p>
+        <table>
+            <tr><th>Algorithme</th><th>Type</th><th>Description simple</th></tr>
+            <tr><td><strong>RandomForest</strong></td><td>Forêts aléatoires</td><td>Une multitude d'arbres de décision qui votent ensemble pour décider si un trafic est normal ou malveillant.</td></tr>
+            <tr><td><strong>SVM</strong></td><td>Support Vector Machine</td><td>Trouve la meilleure frontière de séparation entre le trafic normal et le trafic d'attaque dans un espace à plusieurs dimensions.</td></tr>
+        </table>
+        <p>Par défaut, <strong>RandomForest</strong> est utilisé.</p>
+
+        <h3>4.2 Les 11 caractéristiques (features) analysées</h3>
+        <p>Le modèle examine 11 mesures numériques extraites du trafic réseau :</p>
+        <table>
+            <tr><th>Feature</th><th>Signification simple</th></tr>
+            <tr><td><code>packet_rate</code></td><td>Nombre de paquets envoyés par seconde</td></tr>
+            <tr><td><code>unique_ports</code></td><td>Nombre de ports de destination différents contactés</td></tr>
+            <tr><td><code>syn_count</code></td><td>Nombre de requêtes de connexion (SYN)</td></tr>
+            <tr><td><code>udp_count</code></td><td>Nombre de paquets UDP</td></tr>
+            <tr><td><code>packet_size_avg</code></td><td>Taille moyenne des paquets en octets</td></tr>
+            <tr><td><code>unique_dst_ips</code></td><td>Nombre d'adresses IP de destination différentes</td></tr>
+            <tr><td><code>connection_duration</code></td><td>Durée moyenne des connexions</td></tr>
+            <tr><td><code>tcp_flags_variety</code></td><td>Variété des indicateurs TCP (flags) observés</td></tr>
+            <tr><td><code>payload_size_avg</code></td><td>Taille moyenne du contenu des paquets</td></tr>
+            <tr><td><code>bytes_in_out_ratio</code></td><td>Rapport entre les octets reçus et envoyés</td></tr>
+            <tr><td><code>unique_dst_ports_per_conn</code></td><td>Nombre de ports de destination différents par connexion</td></tr>
+        </table>
+
+        <h3>4.3 Fonctionnement de l'entraînement</h3>
+        <p>Le modèle peut être entraîné de deux manières :</p>
+        <ul>
+            <li><strong>Mode simulé (défaut)</strong> : le programme génère automatiquement 1 000 exemples de trafic réseau (80 % normal, 20 % attaque) avec des valeurs aléatoires réalistes.</li>
+            <li><strong>Mode dataset réel</strong> : si l'administrateur fournit un fichier CSV (par exemple UNSW-NB15 ou CIC-IDS, des datasets de référence en cybersécurité), le modèle s'entraîne sur ces données réelles.</li>
+        </ul>
+        <p>L'entraînement suit le cycle classique du ML : séparation (80 % entraînement / 20 % tests), apprentissage (<code>model.fit()</code>), puis évaluation (accuracy, précision, rappel, score F1).</p>
+
+        <h3>4.4 Fonctionnement de la prédiction</h3>
+        <p>Quand un nouveau paquet arrive, le modèle :</p>
+        <ol>
+            <li>Vérifie qu'il est entraîné (<code>is_trained == True</code>).</li>
+            <li>Vérifie qu'il reçoit exactement 11 features.</li>
+            <li>Calcule la prédiction : <code>0</code> (normal) ou <code>1</code> (attaque).</li>
+            <li>Peut aussi retourner une probabilité de confiance (0 à 1) via <code>predict_proba()</code> pour RandomForest.</li>
+        </ol>
+
+        <h3>4.5 Rôle spécifique : détection de balisage C2 (Beaconing)</h3>
+        <p>En plus du modèle principal d'anomalie, <code>MLModel</code> gère un <strong>sous-modèle séparé</strong> appelé <code>ml_beaconing.pkl</code> pour détecter le <strong>balisage Command &amp; Control (C2)</strong>.</p>
+        <p>Le balisage C2 est une technique où un logiciel malveillant infecté contacte régulièrement un serveur d'attaquant pour recevoir des ordres. Le modèle beaconing analyse 6 caractéristiques spécifiques : intervalle moyen entre connexions, écart-type, coefficient de variation (régularité), nombre de connexions, diversité des ports et diversité des IP contactées. Si ces caractéristiques montrent une périodicité suspecte, le modèle alerte sur un possible beaconing.</p>
+    </section>
+
+    <!-- ============ 5. MLENSEMBLE ============ -->
+    <section id="sec5" class="page-break">
+        <h2>5. Modèle 2 : MLEnsemble — Modèle d'ensemble hybride avancé</h2>
+        <p><span class="badge badge-ml">MLEnsemble</span> <code>MLEnsemble</code> est le modèle le plus sophistiqué du système, défini dans <code>agent/ml_ensemble.py</code> et sérialisé dans <code>ml_ensemble.pkl</code>. C'est le <strong>modèle principal utilisé en production</strong> par l'agent live sur <code>eth0</code>.</p>
+        <p>C'est un <strong>modèle d'ensemble (ensemble learning)</strong> : il combine plusieurs modèles pour obtenir une décision plus fiable qu'aucun modèle pris isolément.</p>
+
+        <div class="diagram-wrapper">
+            <h4>Figure 3 — Architecture interne de MLEnsemble (trois couches)</h4>
+            <div class="mermaid">
+flowchart TD
+    subgraph Entrée ["15 caractéristiques réseau"]
+        A[packet_rate<br/>unique_ports<br/>syn_count<br/>udp_count<br/>packet_size_avg<br/>unique_dst_ips<br/>connection_duration<br/>tcp_flags_variety<br/>payload_size_avg<br/>bytes_in_out_ratio<br/>unique_dst_ports_per_conn<br/>icmp_count<br/>src_port_variety<br/>time_between_packets<br/>hour_of_day]
+    end
+    A --> L1[Couche 1<br/>RandomForest<br/>Supervisé<br/>Attaques connues]
+    A --> L2[Couche 2<br/>Isolation Forest<br/>Non supervisé<br/>Anomalies zéro-day]
+    A --> L3[Couche 3<br/>Calibrage isotonique<br/>Probabilités calibrées]
+    L1 --> C[Score de confiance<br/>0,7 × RF + 0,3 × IF]
+    L2 --> C
+    C --> D{Seuil ≥ 0,75 ?}
+    D -->|Oui| E[Alerte ML confirmée<br/>ml_score exposé au SOC]
+    D -->|Non| F[Pas d'alerte<br/>Statut incertain]
+            </div>
+            <p class="diagram-caption">Le score de confiance final combine le RandomForest (70 %) et l'Isolation Forest (30 %).</p>
+        </div>
+
+        <h3>5.1 Les trois couches de MLEnsemble</h3>
+        <table>
+            <tr><th>Couche</th><th>Modèle</th><th>Type</th><th>Rôle</th></tr>
+            <tr><td>1</td><td>RandomForest</td><td>Supervisé</td><td>Détecte les motifs d'attaque connus (syn_flood, port_scan, etc.)</td></tr>
+            <tr><td>2</td><td>Isolation Forest</td><td>Non supervisé</td><td>Détecte les anomalies inconnues (zero-day)</td></tr>
+            <tr><td>3</td><td>Calibrage isotonique</td><td>Post-traitement</td><td>Combine les scores en une confiance fiable en [0, 1]</td></tr>
+        </table>
+
+        <h3>5.2 Score de confiance final</h3>
+        <div class="card no-break">
+            <pre><code>Confiance = 0,7 × Probabilité_RandomForest + 0,3 × Score_Anomalie_IsolationForest</code></pre>
+            <p>Le résultat est clamé entre 0 et 1. Si la confiance dépasse le seuil de <strong>0,75</strong>, une alerte ML est déclenchée.</p>
+        </div>
+
+        <h3>5.3 Les 15 caractéristiques analysées</h3>
+        <p>MLEnsemble utilise les 11 features de MLModel, plus 4 nouvelles :</p>
+        <table>
+            <tr><th>Feature</th><th>Signification</th></tr>
+            <tr><td><code>packet_rate</code></td><td>Paquets par seconde</td></tr>
+            <tr><td><code>unique_ports</code></td><td>Ports destination uniques</td></tr>
+            <tr><td><code>syn_count</code></td><td>Nombre de SYN</td></tr>
+            <tr><td><code>udp_count</code></td><td>Nombre de paquets UDP</td></tr>
+            <tr><td><code>packet_size_avg</code></td><td>Taille moyenne des paquets</td></tr>
+            <tr><td><code>unique_dst_ips</code></td><td>IPs destination uniques</td></tr>
+            <tr><td><code>connection_duration</code></td><td>Durée moyenne de connexion</td></tr>
+            <tr><td><code>tcp_flags_variety</code></td><td>Variété des flags TCP</td></tr>
+            <tr><td><code>payload_size_avg</code></td><td>Taille moyenne du payload</td></tr>
+            <tr><td><code>bytes_in_out_ratio</code></td><td>Ratio octets entrants/sortants</td></tr>
+            <tr><td><code>unique_dst_ports_per_conn</code></td><td>Ports dst uniques par connexion</td></tr>
+            <tr><td><code>icmp_count</code></td><td>Nombre de paquets ICMP (nouveau)</td></tr>
+            <tr><td><code>src_port_variety</code></td><td>Variété des ports source (nouveau)</td></tr>
+            <tr><td><code>time_between_packets</code></td><td>Intervalle moyen entre paquets (nouveau)</td></tr>
+            <tr><td><code>hour_of_day</code></td><td>Heure de la journée (détection d'attaques nocturnes) (nouveau)</td></tr>
+        </table>
+
+        <h3>5.4 Détection des attaques zéro-day</h3>
+        <p>Grâce à l'<strong>Isolation Forest</strong>, MLEnsemble peut détecter des attaques qu'il n'a jamais vues pendant l'entraînement. Si le trafic présente un motif statistiquement aberrant (par exemple, un nombre inhabituel de connexions vers des ports rares à 3 heures du matin), le modèle l'isole comme anomalie même s'il ne correspond à aucune signature connue.</p>
+    </section>
+
+    <!-- ============ 6. COMPARAISON ============ -->
+    <section id="sec6">
+        <h2>6. Comparaison et complémentarité des deux modèles</h2>
+        <div class="diagram-wrapper">
+            <h4>Figure 4 — Comparaison MLModel vs MLEnsemble</h4>
+            <div class="mermaid">
+graph LR
+    subgraph MLM["MLModel<br/>(agent/ml_model.py)"]
+        direction tb
+        A[RandomForest / SVM]
+        B[11 features]
+        C[Supervisé uniquement]
+        D[Binaire 0/1]
+        E[Beaconing C2]
+    end
+    subgraph MLE["MLEnsemble<br/>(agent/ml_ensemble.py)"]
+        direction tb
+        F[RandomForest + Isolation Forest]
+        G[15 features]
+        H[Hybride supervisé + non supervisé]
+        I[Score confiance 0-1]
+        J[Détection zéro-day]
+    end
+    MLM --> K[Moteur de détection]
+    MLE --> K
+            </div>
+            <p class="diagram-caption">MLModel a été développé en premier ; MLEnsemble a été ajouté ensuite pour améliorer la détection sans supprimer l'existant.</p>
+        </div>
+
+        <table>
+            <tr><th>Critère</th><th>MLModel</th><th>MLEnsemble</th></tr>
+            <tr><td>Type</td><td>Supervisé simple</td><td>Hybride (supervisé + non supervisé)</td></tr>
+            <tr><td>Algorithmes</td><td>RandomForest ou SVM</td><td>RandomForest + Isolation Forest + Calibrage</td></tr>
+            <tr><td>Nombre de features</td><td>11</td><td>15</td></tr>
+            <tr><td>Détection zéro-day</td><td>Non</td><td>Oui (via Isolation Forest)</td></tr>
+            <tr><td>Score de confiance</td><td>Probabilité brute</td><td>Probabilité calibrée (0-1)</td></tr>
+            <tr><td>Seuil de détection</td><td>Classe binaire (0/1)</td><td>Confiance ≥ 0,75</td></tr>
+            <tr><td>Usage principal</td><td>Détection d'anomalie + beaconing C2</td><td>Détection temps réel principale (live)</td></tr>
+            <tr><td>Fichier modèle</td><td><code>ml_model.pkl</code></td><td><code>ml_ensemble.pkl</code></td></tr>
+        </table>
+        <p><strong>Pourquoi les deux ?</strong> MLModel a été développé en premier. MLEnsemble a été ajouté ensuite pour améliorer la détection sans supprimer l'existant. Ils travaillent en parallèle : MLModel garde la responsabilité spécifique du balisage C2, tandis que MLEnsemble gère la détection générale en temps réel avec une meilleure capacité à repérer l'inconnu.</p>
+    </section>
+
+    <!-- ============ 7. INTÉGRATION ============ -->
+    <section id="sec7" class="page-break">
+        <h2>7. Intégration dans le pipeline de détection</h2>
+        <h3>7.1 Où les modèles sont-ils utilisés ?</h3>
+        <p>Dans <code>agent/detection.py</code>, le moteur de détection exécute une liste de vérifications par ordre de priorité. Parmi elles, on trouve :</p>
+        <ol>
+            <li>Règles statiques (SYN flood, port scan, ARP spoofing, etc.)</li>
+            <li>Balisage C2 par règles (<code>_check_beaconing</code>)</li>
+            <li>Balisage C2 par ML (<code>_check_beaconing_ml</code> via <code>MLModel</code>)</li>
+            <li><strong>Détection d'anomalie ML (<code>_check_ml_anomaly</code> via <code>MLEnsemble</code>) — utilisé en mode live</strong></li>
+        </ol>
+
+        <h3>7.2 Flux ML en temps réel (toutes les secondes)</h3>
+        <div class="diagram-wrapper">
+            <h4>Figure 5 — Pipeline de détection ML en temps réel</h4>
+            <div class="mermaid">
+flowchart TD
+    A[Capture paquets<br/>Interface eth0] --> B[Extraction features<br/>Fenêtre glissante 1000 paquets]
+    B --> C[MLEnsemble prédiction<br/>Toutes les 1 seconde par IP source]
+    C --> D{Confiance ≥ 0,75 ?}
+    D -->|Non| E[Pas d'alerte<br/>Statut incertain]
+    D -->|Oui| F[Alerte ML confirmée<br/>ml_score = proba]
+    F --> G[SocReporter<br/>POST /events/idps]
+    G --> H[API SOC<br/>FastAPI]
+    H --> I[Base locale<br/>ml_training_data]
+    I --> J[Ré-entraînement continu]
+    J --> C
+            </div>
+            <p class="diagram-caption">Boucle de rétroaction : les échantillons sont sauvegardés pour permettre un ré-entraînement futur du modèle.</p>
+        </div>
+
+        <p>Pour chaque adresse IP source, l'agent :</p>
+        <ol>
+            <li>Accumule les features dans une fenêtre glissante (derniers 1 000 paquets).</li>
+            <td>Extrait les 11 features ML via <code>_extract_ml_features()</code>.</td>
+            <li>Interroge MLEnsemble : <code>prediction, proba = self.ml_ensemble.predict_with_confidence(features)</code>.</li>
+            <li>Décision : si <code>proba < 0,75</code>, pas d'alerte (statut "incertain"). Si <code>prediction == 1</code> et <code>proba ≥ 0,75</code>, <strong>Alerte ML confirmée</strong>.</li>
+            <li>Exposition au SOC : le score <code>ml_score</code> (la probabilité) est inclus dans l'alerte envoyée via <code>SocReporter</code> vers l'API SOC (<code>POST /events/idps</code>).</li>
+            <li>Apprentissage continu : l'échantillon (features + prédiction) est sauvegardé dans la base locale (<code>ml_training_data</code>).</li>
+        </ol>
+
+        <h3>7.3 Exemple de payload envoyé au SOC</h3>
+        <pre><code>{
+  "agent_id": "agent-live-1",
+  "ts": 1795529395.1205573,
+  "attack_type": "BLOCKED (Packet Dropped)",
+  "severity": "Low",
+  "src_ip": "104.18.11.66",
+  "ml_score": 0.87,
+  "decision": "drop",
+  "protocol": "TCP"
+}</code></pre>
+        <p>Le champ <code>ml_score</code> (ici 0,87) indique la confiance du modèle ML que ce trafic est une attaque.</p>
+    </section>
+
+    <!-- ============ 8. SÉCURITÉ ============ -->
+    <section id="sec8" class="page-break">
+        <h2>8. Sécurité et intégrité des modèles</h2>
+        <p><span class="badge badge-sec">Sécurité</span> Comme un modèle ML peut être falsifié (empoisonnement, attaque par substituion de fichier), le projet implémente plusieurs protections :</p>
+
+        <div class="diagram-wrapper">
+            <h4>Figure 6 — Chaîne de sécurité et d'intégrité des modèles ML</h4>
+            <div class="mermaid">
+graph TD
+    A[Fichier modèle .pkl] --> B[Vérification HMAC-SHA-256]
+    B --> C[Empreinte stockée dans .sha256]
+    C --> D[Chargement avec joblib<br/>remplace pickle]
+    D --> E[Modèle en mémoire]
+    F[Ré-entraînement continu] --> G[Candidat entraîné]
+    G --> H[Validation croisée]
+    H --> I{Accuracy ≥ 0,80 ?}
+    I -->|Non| J[Rejet<br/>Anti-empoisonnement]
+    I -->|Oui| K[Déploiement]
+    K --> E
+    L[Production] --> M{ML_RETRAINING_APPROVED=1 ?}
+    M -->|Non| N[Ré-entraînement bloqué]
+    M -->|Oui| F
+            </div>
+            <p class="diagram-caption">Protections : intégrité cryptographique, sérialisation sûre, seuil d'accuracy, approbation analyste en production.</p>
+        </div>
+
+        <h3>8.1 Remplacement de <code>pickle</code> par <code>joblib</code></h3>
+        <p>L'ancien format <code>pickle</code> permettait l'exécution de code arbitraire lors du chargement d'un fichier piégé (CVE-2021-...). Le projet utilise désormais <strong>joblib</strong>, le standard de scikit-learn, plus sûr pour la sérialisation de modèles ML.</p>
+
+        <h3>8.2 Vérification HMAC-SHA-256</h3>
+        <p>Avant de charger un fichier <code>.pkl</code>, le système vérifie son empreinte cryptographique :</p>
+        <table>
+            <tr><th>Fichier modèle</th><th>Fichier empreinte</th></tr>
+            <tr><td><code>ml_model.pkl</code></td><td><code>ml_model.sha256</code></td></tr>
+            <tr><td><code>ml_beaconing.pkl</code></td><td><code>ml_beaconing.sha256</code></td></tr>
+        </table>
+        <p>L'empreinte est calculée avec HMAC-SHA-256 using une clé secrète. Si l'empreinte du fichier ne correspond pas à la référence, le chargement est <strong>refusé</strong> avec l'erreur : <em>"Intégrité du modèle ML compromise"</em>.</p>
+
+        <h3>8.3 Protection anti-empoisonnement (ré-entraînement)</h3>
+        <p>Quand le modèle est ré-entraîné sur de nouvelles données capturées :</p>
+        <ul>
+            <li>Un modèle <strong>candidat</strong> est entraîné.</li>
+            <li>Il n'est déployé que si son accuracy par validation croisée est au-dessus du seuil minimal (<strong>0,80 en production</strong>) et pas significativement dégradée par rapport au modèle actuel (marge de 0,02).</li>
+            <li>En production, le ré-entraînement automatique est <strong>bloqué</strong> tant qu'un analyste senior n'approuve pas (<code>ML_RETRAINING_APPROVED=1</code>).</li>
+        </ul>
+
+        <h3>8.4 Avertissement de version scikit-learn</h3>
+        <p>Le fichier <code>ml_model.pkl</code> a été créé avec scikit-learn 1.9.0, mais l'environnement utilise 1.9.1, ce qui génère un <code>InconsistentVersionWarning</code>. Cela signifie qu'un ré-entraînement est recommandé pour garantir la compatibilité.</p>
+    </section>
+
+    <!-- ============ 9. RÔLE SOC ============ -->
+    <section id="sec9">
+        <h2>9. Rôle des modèles dans l'écosystème SOC</h2>
+        <p>Les modèles ML ne travaillent pas seuls. Leur sortie alimente toute la chaîne de sécurité :</p>
+        <div class="card no-break">
+            <pre><code>Capture réseau (eth0)
+        │
+        ▼
+Moteur de détection (règles + ML)
+        │
+        ├─ Alerte immédiate (blocage IP, drop paquet)
+        │
+        ▼
+SocReporter → POST /events/idps (API SOC)
+        │
+        ▼
+Worker Redis → Persistence TimescaleDB + Corrélation + Incident
+        │
+        ▼
+Frontend React (Traffic, Sensors, Events, Alertes)
+        │
+        ▼
+Analyste SOC prend une décision</code></pre>
+        </div>
+        <p>Le champ <code>ml_score</code> permet à l'analyste de prioriser les alertes : une alerte avec <code>ml_score = 0,95</code> est plus probablement une vraie attaque qu'une alerte à <code>ml_score = 0,10</code>.</p>
+    </section>
+
+    <!-- ============ 10. LIMITES ============ -->
+    <section id="sec10">
+        <h2>10. Limites et perspectives d'amélioration</h2>
+        <h3>10.1 Limites actuelles</h3>
+        <ul>
+            <li><strong>Dataset simulé</strong> : les modèles sont entraînés sur des données synthétiques, pas sur du trafic réel de l'organisation. Cela peut réduire leur précision en production.</li>
+            <li><strong>Version sklearn</strong> : l'incohérence de version (1.9.0 vs 1.9.1) peut provoquer des avertissements de chargement.</li>
+            <li><strong>Pas de modèle beaconing entraîné</strong> : <code>ml_beaconing.pkl</code> n'existe pas, donc la détection C2 par ML est inactive.</li>
+            <li><strong>Event type "unknown"</strong> : le libellé <code>"BLOCKED (Packet Dropped)"</code> n'est pas dans la table de normalisation (<code>idps_adapter.py</code>), donc il apparaît comme <code>unknown</code> dans l'interface SOC.</li>
+        </ul>
+        <h3>10.2 Recommandations</h3>
+        <ul>
+            <li>Ré-entraîner <code>ml_model.pkl</code> avec la version actuelle de scikit-learn.</li>
+            <li>Créer et entraîner <code>ml_beaconing.pkl</code> avec un dataset réel de connexions C2.</li>
+            <li>Ajouter <code>"BLOCKED (Packet Dropped)"</code> à la map de normalisation pour obtenir un code court (<code>blocked</code>) dans le SOC.</li>
+            <li>Migrer vers un format de sérialisation encore plus sûr (ONNX) à long terme, comme suggéré dans le TODO du code.</li>
+            <li>Collecter des labels réels (analyste confirme : "c'est une vraie attaque") pour améliorer l'apprentissage continu.</li>
+        </ul>
+    </section>
+
+    <!-- ============ 11. CONCLUSION ============ -->
+    <section id="sec11" class="page-break">
+        <h2>11. Conclusion</h2>
+        <p>Le système IDPS du projet SOC repose sur deux modèles de Machine Learning bien conçus et complémentaires :</p>
+        <ul>
+            <li><strong>MLModel</strong> apporte une détection supervisée solide et gère spécifiquement le balisage C2.</li>
+            <li><strong>MLEnsemble</strong> apporte une détection hybride avancée, capable de repérer à la fois les attaques connues et les anomalies zéro-day, avec un score de confiance calibré.</li>
+        </ul>
+        <p>Ensemble, ils forment une couche de détection intelligente qui dépasse les simples règles statiques, tout en étant protégés par des mécanismes d'intégrité cryptographique (HMAC) et de prévention contre l'empoisonnement. Leur intégration dans le pipeline SOC permet aux analystes de recevoir des alertes contextualisées avec un score de confiance, facilitant la triage et la réponse aux incidents.</p>
+    </section>
+
+    <!-- ============ 12. DATASET RÉEL ET SCORE ML ============ -->
+    <section id="sec12" class="page-break">
+        <h2>12. Entraînement sur dataset réel et exposition du score ML</h2>
+
+        <h3>12.1 Problème initial</h3>
+        <p>Deux défauts ont été observés en exploitation :</p>
+        <ul>
+            <li>Le téléversement d'un dataset <strong>UNSW-NB15 brut</strong> échouait avec le message « Colonnes manquantes dans le dataset : ['packet_rate', 'unique_ports', …] ». Le dataset public utilise en effet ses propres noms de colonnes (<code>dur</code>, <code>rate</code>, <code>sbytes</code>, …) et ne contient pas <code>hour_of_day</code>.</li>
+            <li>La colonne « Score ML » des tableaux du SOC restait vide : le score était écrasé à <code>None</code> dans <code>launch_live.py</code>, les règles signature court-circuitaient l'évaluation ML, et le formatage frontend <code>.toFixed()</code> échouait sur une chaîne.</li>
+        </ul>
+
+        <h3>12.2 Adaptateur automatique de dataset</h3>
+        <p>Le module <code>agent/dataset_adapter.py</code> centralise la conversion. Il détecte le format UNSW-NB15, mappe les colonnes vers les 15 features de <code>MLEnsemble</code>, calcule les features dérivées absentes (taille moyenne des paquets, ratio entrant/sortant, indicateurs UDP/ICMP, variété des drapeaux TCP) et encode le label en binaire (<code>0 = normal</code>, <code>1 = attaque</code>). Pour un horodatage absent, une valeur neutre (<code>12 h</code>) est utilisée. Un échantillonnage stratifié limite l'entraînement à 2 000 lignes tout en conservant les deux classes, et au moins 3 exemples par classe sont exigés par le calibrage probabiliste à 3 plis.</p>
+        <p>Le même adaptateur est utilisé par l'API <code>POST /ml/upload-dataset</code> (validation immédiate) et par <code>MLEnsemble.train_from_csv()</code> : il n'existe qu'une seule source de vérité, que ce soit depuis l'interface web ou depuis le script CLI <code>scripts/prepare_unsw_dataset.py</code>.</p>
+
+        <div class="diagram-wrapper">
+            <h4>Figure 12 — Du CSV brut au score affiché dans le SOC</h4>
+            <div class="mermaid">
+graph LR
+    U[Analyste SOC<br/>fichier UNSW-NB15.csv] --> API[POST /ml/upload-dataset]
+    API --> AD[agent/dataset_adapter.py<br/>mapping 15 features<br/>label binaire]
+    AD --> TR[POST /ml/train<br/>dataset_id]
+    TR --> EN[MLEnsemble.train_from_csv<br/>échantillonnage 2000 lignes]
+    EN --> PK[(ml_ensemble.pkl<br/>+ HMAC-SHA256)]
+    PK --> SC[detection.py<br/>score ML mis en cache<br/>TTL 10 s]
+    SC --> LT[launch_live.py<br/>_ml_score]
+    LT --> RP[SocReporter<br/>POST /events/idps]
+    RP --> DB[(TimescaleDB<br/>colonne ml_score)]
+    DB --> UI[Frontend<br/>colonne « Score ML »]
+            </div>
+            <p class="diagram-caption">L'adaptation du dataset et l'exposition du score utilisent un chemin unique, de l'upload jusqu'au tableau de l'analyste.</p>
+        </div>
+
+        <h3>12.3 Cache du score et contrainte temps réel</h3>
+        <p>L'inférence du modèle calibré coûte environ <strong>114 ms</strong> (RandomForest calibré par régression isotonique + Isolation Forest). Une évaluation systématique à chaque paquet faisait passer le rejeu de 1,5 s à plus de 20 s pour 2 030 paquets. Le moteur maintient désormais un <strong>cache du dernier score par IP</strong> (<code>ML_SCORE_TTL = 10 s</code> de trafic) : le score reste renseigné pour les alertes déclenchées par une règle signature sans recalculer l'inférence, tandis que la détection ML complète (déclenchement d'alerte) n'est jamais court-circuitée. Le rejeu repasse sous la barre des 5 s fixée par le test de performance.</p>
+
+        <h3>12.4 Rapport d'efficacité post-entraînement</h3>
+        <p>Une fois l'entraînement terminé, <code>GET /ml/status</code> publie un rapport compact dans le champ <code>report</code> : exactitude, précision, rappel, F1, volume de données (échantillons, répartition normal/attaque, format), durée mesurée et appréciation qualitative. L'appréciation est dérivée de l'exactitude selon les seuils suivants : ≥ 0,90 « excellente », ≥ 0,80 « bonne », ≥ 0,70 « moyenne », sinon « faible ». Le frontend affiche ce rapport automatiquement dans le bloc <strong>Entraînement Modèle IA</strong> dès que le statut passe à <code>completed</code>, sans action supplémentaire de l'analyste.</p>
+        <p>Le rapport est construit par une fonction pure côté API (<code>build_ml_training_report</code>) et par un utilitaire partagé côté frontend (<code>buildMlTrainingReport</code>), tous deux couverts par des tests unitaires. Les métriques sont normalisées en nombres JSON-sérialisables : une valeur invalide est affichée comme « – » plutôt que comme une donnée erronée.</p>
+
+        <h3>12.5 Résultats observés</h3>
+        <ul>
+            <li>Upload du fichier réel <code>data/unsw_train.csv</code> (82 332 lignes) : <code>format = unsw-nb15</code>, 2 000 lignes échantillonnées, 1 000 normales et 1 000 attaques.</li>
+            <li>Entraînement : statut <code>completed</code>, exactitude de <strong>0,8725</strong>, précision de <strong>0,8984</strong>, rappel de <strong>0,8725</strong>, F1 de <strong>0,8704</strong>, durée de <strong>122,37 s</strong>, appréciation « bonne ».</li>
+            <li>Simulation : 30 événements générés, <strong>30 scores ML</strong> persistés et exposés dans la réponse API.</li>
+            <li>Validation : suite Python complète au vert, 25 tests frontend, <code>npm run lint</code> et <code>npm run build</code> réussis.</li>
+        </ul>
+    </section>
+
+    <!-- ============ GLOSSAIRE ============ -->
+    <section id="glossaire" class="page-break">
+        <h2>Glossaire</h2>
+        <div class="glossary">
+            <dt>Machine Learning</dt>
+            <dd>Informatique qui apprend à partir de données au lieu de suivre des règles écrites à la main.</dd>
+            <dt>Apprentissage supervisé</dt>
+            <dd>Apprentissage sur des exemples déjà étiquetés (normal / attaque).</dd>
+            <dt>Apprentissage non supervisé</dt>
+            <dd>Apprentissage sans étiquette ; le modèle trouve lui-même ce qui est normal ou anormal.</dd>
+            <dt>RandomForest</dt>
+            <dd>Plusieurs arbres de décision qui votent ensemble pour prendre une décision.</dd>
+            <dt>Isolation Forest</dt>
+            <dd>Modèle qui isole les points aberrants (anomalies) en les séparant rapidement.</dd>
+            <dt>Features</dt>
+            <dd>Caractéristiques mesurées sur chaque paquet (taille, ports, fréquence, etc.).</dd>
+            <dt>Zéro-day</dt>
+            <dd>Attaque inconnue, jamais vue auparavant, sans signature existante.</dd>
+            <dt>Beaconing / C2</dt>
+            <dd>Connexion périodique d'un logiciel malveillant vers son serveur de commande.</dd>
+            <dt>HMAC-SHA-256</dt>
+            <dd>Empreinte cryptographique qui garantit qu'un fichier n'a pas été modifié.</dd>
+            <dt>Joblib</dt>
+            <dd>Bibliothèque pour sauvegarder/charger des modèles ML de manière sécurisée.</dd>
+            <dt>ml_score</dt>
+            <dd>Note de confiance (0 à 1) donnée par le modèle ML sur une alerte.</dd>
+        </div>
+    </section>
+
+    <footer>
+        Rapport académique généré dans le cadre de l'analyse de la plateforme IDPS/SOC.<br>
+        Tous les éléments techniques sont basés sur le code source du projet situé dans <code>/home/baccar/Bureau/idps_project/agent/</code>.<br>
+        Pour exporter en PDF : ouvrez ce fichier dans votre navigateur, puis <code>Ctrl + P</code> → "Enregistrer au format PDF".
+    </footer>
+
+</div>
+
+<script>
+    mermaid.initialize({
+        startOnLoad: true,
+        theme: 'dark',
+        themeVariables: {
+            primaryColor: '#6366f1',
+            primaryTextColor: '#e8eaed',
+            primaryBorderColor: '#818cf8',
+            lineColor: '#9aa0b2',
+            secondaryColor: '#1f2030',
+            tertiaryColor: '#0b0c10'
+        },
+        flowchart: { htmlLabels: true, curve: 'basis' },
+        securityLevel: 'loose'
+    });
+</script>
+</body>
+</html>

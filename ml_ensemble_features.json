@@ -1,0 +1,17 @@
+[
+  "packet_rate",
+  "unique_ports",
+  "syn_count",
+  "udp_count",
+  "packet_size_avg",
+  "unique_dst_ips",
+  "connection_duration",
+  "tcp_flags_variety",
+  "payload_size_avg",
+  "bytes_in_out_ratio",
+  "unique_dst_ports_per_conn",
+  "icmp_count",
+  "src_port_variety",
+  "time_between_packets",
+  "hour_of_day"
+]

@@ -1,0 +1,108 @@
+% !TeX program = pdflatex
+% Rapport de PFE — Conception et évaluation d'un IDPS distribué
+% avec corrélation SOC et apprentissage automatique.
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french,provide=*]{babel}
+\usepackage{csquotes}
+\usepackage[margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,longtable,multirow}
+\usepackage{enumitem,float,caption,subcaption,rotating}
+\usepackage{xcolor,colortbl,pgfplots,pgfplotstable,tikz,pgfgantt}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit,backgrounds}
+\pgfplotsset{compat=1.18}
+\usepackage{listings,microtype,fancyhdr}
+\usepackage[numbers]{natbib}
+\usepackage[hidelinks,bookmarks]{hyperref}
+\hypersetup{
+  pdftitle={Conception et évaluation d'un système de détection et de prévention d'intrusions distribué avec corrélation SOC et apprentissage automatique},
+  pdfauthor={Yassine SAHLI},
+  pdfsubject={Rapport de projet de fin d'études -- TEK-UP -- 2025--2026}
+}
+\usepackage{cleveref}
+
+%Bibliographie — style du rapport de référence
+\AtBeginDocument{\renewcommand{\bibname}{Webography}}
+\definecolor{sevCritical}{HTML}{EF4444}
+\definecolor{sevHigh}{HTML}{F97316}
+\definecolor{sevMedium}{HTML}{F59E0B}
+\definecolor{sevLow}{HTML}{3B82F6}
+\definecolor{sevInfo}{HTML}{38BDF8}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  frame=single,
+  breaklines=true,
+  captionpos=b,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  xleftmargin=1em,
+  language=Python,
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\nouppercase{\leftmark}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\emergencystretch}{2em}
+\clubpenalty=10000
+\widowpenalty=10000
+
+\begin{document}
+
+% ============================================================
+% PAGE DE GARDE (métadonnées du rapport de référence TEK-UP)
+% ============================================================
+\begin{titlepage}
+\centering
+{\large République Tunisienne}\\[2mm]
+{\large Ministère de l'Enseignement supérieur et de la Recherche scientifique}\\[6mm]
+{\large École privée d'ingénierie et de technologie --- \textbf{TEK-UP}}\\[14mm]
+
+{\Large Rapport de projet de fin d'études}\\[2mm]
+présenté en vue de l'obtention du\\ diplôme d'ingénieur en informatique\\
+\textit{Spécialisation : sécurité des systèmes informatiques et des réseaux}\\[14mm]
+
+{\large Préparé par}\\[2mm]
+{\Large \textbf{Yassine SAHLI}}\\[16mm]
+
+{\LARGE\bfseries Conception et évaluation d'un système\\ de détection et de prévention d'intrusions\\ distribué avec corrélation SOC\\ et apprentissage automatique}\\[10mm]
+
+{\large Encadrant professionnel : M. Mohamed Arbi ZOGHLAMI --- Multicom SARL}\\
+{\large Encadrante académique : Mme Hayet SLIMANI --- TEK-UP}\\[6mm]
+Projet réalisé au sein de Multicom SARL\\[2mm]
+Année universitaire 2025--2026
+
+\vfill
+{\small Rapport de projet de fin d'études -- TEK-UP -- Année universitaire 2025--2026.}
+\end{titlepage}
+
+\include{chapters/00-frontmatter}
+
+% ============================================================
+% CORPS DU RAPPORT
+% ============================================================
+\include{chapters/introduction-generale}
+\include{chapters/01-cadre-general}
+\include{chapters/02-etat-art}
+\include{chapters/03-analyse-conception}
+\include{chapters/04-implementation}
+\include{chapters/05-validation}
+\include{chapters/06-audit-securite}
+\include{chapters/07-conclusion}
+
+% ============================================================
+% WEBographie ET ANNEXES
+% ============================================================
+\bibliographystyle{ieeetr}
+\bibliography{bibliographie}
+
+\appendix
+\include{chapters/annexes-a-f}
+
+\end{document}

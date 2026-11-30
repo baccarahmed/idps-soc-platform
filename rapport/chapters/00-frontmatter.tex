@@ -1,0 +1,53 @@
+\chapter*{Approbation des encadrants}
+\addcontentsline{toc}{chapter}{Approbation des encadrants}
+
+Après avoir pris connaissance du présent rapport de projet de fin d'études portant sur la conception et l'évaluation d'un système de détection et de prévention d'intrusions distribué avec corrélation SOC et apprentissage automatique, je donne mon accord pour sa soutenance devant le jury du diplôme d'ingénieur en informatique, spécialisation sécurité des systèmes informatiques et des réseaux.
+
+\vspace{1cm}
+\textbf{Encadrant professionnel}, M. Mohamed Arbi ZOGHLAMI\\
+Signature et cachet de l'entreprise
+
+\vspace{2cm}
+Je soussignée, Mme Hayet SLIMANI, en qualité d'encadrante académique, atteste que le travail présenté répond aux exigences scientifiques et pédagogiques attendues d'un projet de fin d'études d'ingénieur, et j'autorise M. Yassine SAHLI à le soutenir.
+
+\vspace{1cm}
+\textbf{Encadrante académique}, Mme Hayet SLIMANI\\
+Signature
+
+\chapter*{Dédicace}
+\addcontentsline{toc}{chapter}{Dédicace}
+
+À mes parents, pour leur confiance et leur patience.
+
+À ma famille, pour sa présence discrète et constante.
+
+À mes enseignants, pour l'exigence transmise.
+
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+
+Je remercie tout d'abord Mme Hayet SLIMANI, encadrante académique, pour la rigueur de ses conseils, sa disponibilité et la qualité de ses relectures. Je remercie M. Mohamed Arbi ZOGHLAMI, encadrant professionnel, pour la confiance accordée et pour les échanges qui ont permis de relier les exigences opérationnelles aux choix de conception.
+
+Mes remerciements vont également à l'équipe de Multicom SARL, dont la contribution est mentionnée sous réserve de la confirmation finale du cadre précis de réalisation de ce projet. Je remercie les enseignants et le personnel de TEK-UP pour la formation reçue, pour l'environnement d'apprentissage mis à disposition et pour l'attention portée à la qualité des travaux d'étudiants.
+
+Enfin, je remercie les membres du jury de l'honneur qu'ils me font d'évaluer ce travail, ainsi que toutes les personnes qui ont contribué, de près ou de loin, à son aboutissement.
+
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+
+Ce rapport présente la conception, l'implémentation et l'évaluation d'un système de détection et de prévention d'intrusions distribué, associé à une plateforme de sécurité opérationnelle. Le capteur capture le trafic, extrait des caractéristiques horodatées et applique huit détecteurs : inondations SYN et UDP, balayage de ports, usurpation ARP, exfiltration DNS, tunnel DNS, beaconing C2 et anomalie par apprentissage automatique. La prévention locale est bornée par un garde-fou qui refuse toute adresse non blocable. La plateforme ingère les événements par API REST et syslog, les place dans une file Redis Streams, les normalise, les persiste dans une hypertable TimescaleDB de treize tables et les corrèle au moyen de dix règles déclaratives de fréquence et de séquence. Le cycle des incidents est audité ; dix playbooks SOAR imposent une validation humaine lorsque la règle le demande. Une interface analyste en huit vues et un indicateur de menace explicable, dont les contributions s'additionnent en score, complètent le dispositif.
+
+L'évaluation repose sur sept scénarios annotés de $2~030$ paquets, rejoués par trois agents avec des adresses RFC 5737, et sur une revue de trente constats. Le modèle, entraîné sur $2~000$ échantillons équilibrés de UNSW-NB15, atteint une exactitude de $0{,}8725$ et une inférence d'environ $114~ms$ ; l'indicateur affiche $51{,}6$ points sur $100$, avec une confiance de $0{,}85$ et une latence médiane de $82~ms$. Le corpus compte $413$ fonctions \texttt{test\_*} déclarées, jusqu'à $419$ tests exécutés selon les documents de validation et $36$ tests frontend. Les résultats sont classés en trois niveaux : conformité au code, preuve par test et validation en environnement cible. Cette dernière n'a pas été exécutée ; les scénarios VM et pfSense sont décrits comme des protocoles reproductibles. Les limites ouvertes, dont la configuration d'authentification active, la désynchronisation des seuils et la portée des tests adversariaux, sont assumées et priorisées.
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+This report describes the design, implementation and evaluation of a distributed intrusion detection and prevention system coupled with a security operations platform. The sensor captures traffic, extracts timestamped features and runs eight detectors: SYN and UDP flooding, port scanning, ARP spoofing, DNS exfiltration, DNS tunnelling, C2 beaconing and machine-learning anomalies. Local prevention is bounded by a guard function that rejects non-blockable addresses. The central platform ingests events through REST and syslog, queues them in Redis Streams, normalises them, stores them in a thirteen-table TimescaleDB hypertable and correlates them with ten declarative frequency and sequence rules. Incident transitions are audited, and ten SOAR playbooks enforce human approval when required. An eight-view analyst interface and an explainable threat indicator, whose contributions sum to the score, complete the system.
+
+Evaluation uses seven annotated scenarios comprising $2~030$ packets replayed by three agents with RFC 5737 addresses, and a thirty-finding security review. The model, trained on $2~000$ balanced UNSW-NB15 samples, reaches an accuracy of $0{,}8725$ and an inference time of approximately $114~ms$. The validation corpus declares $413$ \texttt{test\_*} functions, reports up to $419$ executed tests and includes $36$ frontend tests. Results are classified into three evidence levels: code conformance, test evidence and target-environment validation. The latter has not been performed; virtual-machine and pfSense procedures are provided as reproducible protocols rather than obtained results. Open limitations are explicitly stated and prioritised.
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\cleardoublepage
