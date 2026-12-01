@@ -338,6 +338,15 @@ class Settings(BaseSettings):
                     f"(< {_SECRET_MIN_LENGTH} caracteres ou motif interdit)."
                 )
 
+        # Refus ferme en production : l'authentification ne doit jamais etre
+        # desactivee en production (F-05). Ce refus est verifie AVANT le
+        # short-circuit ci-dessous, afin qu'une instance production avec
+        # AUTH_DISABLED=true ne puisse jamais demarrer.
+        if is_production and self.auth_disabled:
+            raise ValueError(
+                "Refus de demarrage : AUTH_DISABLED=true est interdit en production."
+            )
+
         # Si l'authentification est desactivee, on saute la verification
         # obligatoire des secrets (AUTH_DISABLED=true).
         if self.auth_disabled:

@@ -90,6 +90,11 @@ def default_role(settings: Settings) -> str:
 def role_for_credential(settings: Settings, credential: str) -> str:
     """Derive le role de la credential authentifiee (jamais d'en-tete client)."""
     if getattr(settings, "auth_disabled", False):
+        # En production, l'authentification ne doit jamais etre desactivee ;
+        # si cela survient malgre tout, on ne confie surtout pas le role
+        # admin par defaut (defense en profondeur).
+        if getattr(settings, "app_env", "development") == "production":
+            return default_role(settings)
         return "admin"
     matched = [
         role for role, key in role_keys(settings).items() if _same(credential, key)
@@ -116,6 +121,14 @@ def resolve_credential(
     introduire de differences de temps de reponse exploitables.
     """
     if getattr(settings, "auth_disabled", False):
+        # En production, l'authentification ne doit jamais etre desactivee ;
+        # si cela survient malgre tout, on refuse toute requete (503)
+        # au lieu de laisser passer une authentification fantome.
+        if getattr(settings, "app_env", "development") == "production":
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Authentification mal configuree",
+            )
         return "disabled"
     supplied = api_key or request.cookies.get("soc_api_key", "")
     if not supplied:
@@ -201,6 +214,11 @@ async def verify_csrf(
 def credential_from_any(settings: Settings, api_key: str) -> str | None:
     """Valide une cle fournie au login sans acceder a la requete HTTP."""
     if getattr(settings, "auth_disabled", False):
+        # En production, l'authentification ne doit jamais etre desactivee ;
+        # on refuse toute credential (echec ferme) au lieu d'accepter une
+        # cle fantome au login.
+        if getattr(settings, "app_env", "development") == "production":
+            return None
         return api_key or "disabled"
     for key in accepted_keys(settings):
         if _same(api_key, key):
