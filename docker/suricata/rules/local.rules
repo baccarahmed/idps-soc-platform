@@ -1,0 +1,11 @@
+# Regles Suricata locales du labo SOC.
+# Format : alert <proto> <src> <sport> -> <dst> <dport> (msg:"..."; sid:...; rev:...;)
+
+# SSH brute force (T1110)
+alert tcp any any -> $HOME_NET 22 (msg:"ET LAB SSH brute force"; flow:to_server,established; content:"SSH-"; sid:1000001; rev:1;)
+
+# HTTP suspicious user agent (Nikto)
+alert http any any -> $HOME_NET any (msg:"ET LAB Nikto scan"; http.user_agent; content:"Nikto"; sid:1000002; rev:1;)
+
+# ICMP flood
+alert icmp any any -> $HOME_NET any (msg:"ET LAB ICMP flood"; sid:1000003; rev:1;)

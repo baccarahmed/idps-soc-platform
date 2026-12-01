@@ -1,0 +1,75 @@
+# Suricata IDS — configuration labo (P0-6 / TP 1.1-1.2)
+# Mode IDS uniquement : aucun drop, capture passive sur l'interface labo.
+
+%YAML 1.1
+---
+
+# Variables de reseau
+vars:
+  address-groups:
+    HOME_NET: "[192.168.1.0/24]"
+    EXTERNAL_NET: "!$HOME_NET"
+  port-groups:
+    HTTP_PORTS: "80"
+    HTTPS_PORTS: "443"
+    SSH_PORTS: "22"
+
+# Sorties
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: eve.json
+      identity: "suricata-1"
+      types:
+        - alert:
+            tagged-packets: yes
+            community-id: true
+        - http:
+            extended: yes
+            community-id: true
+        - dns:
+            community-id: true
+        - tls:
+            extended: yes
+            community-id: true
+        - flow
+      rotate-interval: 1d
+      size: 1gb
+  - fast:
+      enabled: yes
+      filename: fast.log
+
+# Logging
+logging:
+  default-log-level: notice
+  outputs:
+    - console:
+        enabled: yes
+
+# Capture (interface fournie par SURICATA_IFACE / -i)
+af-packet:
+  - interface: eth0
+    cluster-id: 99
+    cluster-type: cluster_flow
+    defrag: yes
+
+# Detection
+detect:
+  profile: medium
+  sgh-mpm-context: auto
+  inspection-recursion-limit: 3000
+
+# Regles
+default-rule-path: /etc/suricata/rules
+rule-files:
+  - local.rules
+
+# Threshold
+threshold-file: /etc/suricata/threshold.config
+
+# Host-mode
+host-mode: auto
+
+# Runmode
+runmode: autofp

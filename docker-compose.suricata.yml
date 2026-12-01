@@ -1,0 +1,36 @@
+# Override Suricata IDS (P0-6 / TP 1.1-1.2).
+# Usage :
+#   SURICATA_BPF_FILTER='net 192.168.1.0/24' docker-compose -f docker-compose.yml -f docker-compose.suricata.yml up -d suricata
+#
+# Mode IDS uniquement : capture passive, aucun drop, filtre BPF obligatoire.
+
+name: soc
+
+services:
+  suricata:
+    image: jasonish/suricata:7.0.10
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_NICE
+    environment:
+      SURICATA_IFACE: ${SURICATA_IFACE:-eth0}
+      # Filtre BPF obligatoire : restreint la capture au perimetre labo.
+      SURICATA_BPF_FILTER: ${SURICATA_BPF_FILTER:?SURICATA_BPF_FILTER doit etre defini (ex. 'net 192.168.1.0/24')}
+    volumes:
+      - ./docker/suricata:/etc/suricata:ro
+      - ./data/suricata:/var/log/suricata
+    command: >
+      suricata -c /etc/suricata/suricata.yaml
+      -i ${SURICATA_IFACE:-eth0}
+      -F "${SURICATA_BPF_FILTER}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 1g
+    cpus: "1.0"
+    pids_limit: 256
