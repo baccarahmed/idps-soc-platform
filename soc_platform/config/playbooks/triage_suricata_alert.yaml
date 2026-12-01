@@ -1,0 +1,16 @@
+# ---------------------------------------------------------------------------
+# Playbook SOAR : triage alerte Suricata (IDS).
+# Declenche par la regle de correlation suricata_alert.
+# Aucune action automatique de blocage : notification uniquement, avec
+# approbation requise (l'analyste decide du blocage).
+# ---------------------------------------------------------------------------
+id: triage_suricata_alert
+name: "Triage alerte Suricata"
+description: "Notifie les analystes d'une alerte Suricata pour triage manuel ; aucune action automatique, approbation requise."
+enabled: true
+trigger: auto
+requires_approval: true
+steps:
+  - action: notify
+    params:
+      channel: soc-analysts

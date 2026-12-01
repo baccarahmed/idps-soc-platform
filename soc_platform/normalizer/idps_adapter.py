@@ -56,6 +56,9 @@ EVENT_TYPE_MAP: dict[str, str] = {
     "erreur apache": "apache_error",
     "apache error": "apache_error",
     "apache": "apache_error",
+    # Suricata IDS (P0-6) : alertes remontees par le capteur Suricata.
+    "suricata_alert": "suricata_alert",
+    "suricata": "suricata_alert",
 }
 
 

@@ -124,6 +124,7 @@ NIDS_EVENT_TYPES: tuple[str, ...] = (
     "dns_tunneling",
     "c2_beaconing",
     "ml_anomaly",
+    "suricata_alert",
 )
 # event_type HIDS -> categorie lisible exposee par /stats/hids/overview.
 _HIDS_CATEGORY_BY_EVENT: dict[str, str] = {

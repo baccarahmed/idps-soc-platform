@@ -1,0 +1,22 @@
+# ---------------------------------------------------------------------------
+# Regle de correlation : Alerte Suricata IDS (P0-6 / TP 1.1-1.2).
+# Scenario : toute alerte remontee par Suricata (event_type=suricata_alert)
+# declenche une notification pour triage. Pas de blocage automatique.
+# ---------------------------------------------------------------------------
+id: suricata_alert
+name: "Alerte Suricata IDS"
+description: "Toute alerte Suricata est notifiee pour triage manuel (aucun auto-drop)."
+enabled: true
+severity: High
+type: frequency
+window_seconds: 60
+threshold: 1
+group_by:
+  - src_ip
+match:
+  - field: event_type
+    op: eq
+    value: suricata_alert
+mitre:
+  - T1046
+playbook: triage_suricata_alert

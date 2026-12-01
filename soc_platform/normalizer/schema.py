@@ -34,6 +34,25 @@ class NormalizedEvent(BaseModel):
 
     rule_id: str | None = None
     severity: SeverityLevel | None = None
+
+    @field_validator("severity", mode="before")
+    @classmethod
+    def _coerce_severity(cls, value):
+        if value is None:
+            return None
+        if isinstance(value, SeverityLevel):
+            return value
+        # Accepte les libelles minuscules/majuscules (ex: "high" -> High)
+        # pour les sources qui remontent des niveaux en minuscules
+        # (Suricata SEVERITY_MAP, etc.).
+        text = str(value).strip()
+        for level in SeverityLevel:
+            if text.lower() == level.value.lower() or text.lower() == level.name.lower():
+                return level
+        try:
+            return SeverityLevel(text.title())
+        except ValueError:
+            return SeverityLevel.MEDIUM
     raw_message: str | None = None
     mitre_technique: str | None = None
 
