@@ -37,6 +37,7 @@ END
 
 GRANT CONNECT ON DATABASE ${PG_DB} TO grafana_ro;
 GRANT USAGE ON SCHEMA public TO grafana_ro;
+GRANT SELECT ON events TO grafana_ro;
 GRANT SELECT ON v_events_5m, v_alerts_severity, v_top_src_ips, v_hybrid_chains, v_agent_health TO grafana_ro;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM grafana_ro;
 SQL
