@@ -31,10 +31,10 @@ export SOC_URL=http://$SOC_IP:8001
 export SOC_API_KEY="$(grep '^SOC_API_KEY=' .env | cut -d= -f2)"
 ```
 
-> Le script `scripts/scenario_attaque_vm.py` n'envoie **pas encore** d'en-tête `X-API-Key` : il
-> dépend donc de `AUTH_DISABLED=true` pour fonctionner. Après passage en production, ajouter le
-> transport de la clé au script ou utiliser les endpoints via `curl -H "X-API-Key: $SOC_API_KEY"`.
-> Le rôle est alors dérivé de `SOC_ROLE_KEYS` / `SOC_DEFAULT_ROLE` (F-05 corrigé).
+> Le script `scripts/scenario_attaque_vm.py` accepte désormais `--soc-key` (ou la variable
+> `SOC_API_KEY`) et envoie l'en-tête `X-API-Key` sur `POST /events/batch`. Il fonctionne donc
+> en `AUTH_DISABLED=true` comme après durcissement, à condition de fournir une clé de rôle write.
+> Le rôle reste dérivé côté serveur de `SOC_ROLE_KEYS` / `SOC_DEFAULT_ROLE` (F-05 corrigé).
 
 ### 1.2 Sauvegarde d'état (obligatoire)
 
@@ -299,6 +299,91 @@ est forgée (F-04) — un seul attaquant peut simuler trois segments.
 
 ---
 
+## 7bis. Phase 5bis — Chaîne Option B : web (TP1) et hôte (TP2)
+
+Ces phases comblent les écarts fonctionnels identifiés face aux TP imposés
+(Suricata/ELK pour le TP1, Wazuh pour le TP2) sans installer ces outils. Elles
+injectent des événements normalisés que les règles `http_attack_tool`,
+`sql_injection`, `webshell_php`, `user_account_created`, `sudoers_tampering`,
+`file_integrity` et `hybrid_nids_hids` savent corréler. Détails de la
+dérogation : `docs/TP_DEROGATION.md`.
+
+### 7bis.1 Reconnaissance et exploitation web
+
+```bash
+# Sondes Nikto (User-Agent signature) sur le port web de la cible
+python scripts/scenario_attaque_vm.py \
+  --target "$SOC_IP" --phase nikto --http-port 80 \
+  --source-ip "$ATK_IP" --soc-url "$SOC_URL" \
+  --confirm-lab --apply
+
+# Tentatives d'injection SQL (UNION SELECT, OR 1=1, WAITFOR DELAY)
+python scripts/scenario_attaque_vm.py \
+  --target "$SOC_IP" --phase sqlmap --http-port 80 \
+  --source-ip "$ATK_IP" --soc-url "$SOC_URL" \
+  --confirm-lab --apply
+```
+
+**Attendu** : `http_attack_tool` (High, T1595.002) puis `sql_injection`
+(Critical, T1190) → incidents et playbooks `block_http_attack` /
+`block_sql_injection`. Le blocage reste `pending` jusqu'à approbation humaine
+(F-03 corrigé). Les requêtes HTTP réelles sont bénignes (aucune exploitation) ;
+les événements sont aussi injectés car le capteur NIDS Docker rejoue un pcap et
+ne voit pas le trafic de la VM attaquante.
+
+### 7bis.2 Webshell et persistance hôte
+
+```bash
+python scripts/scenario_attaque_vm.py \
+  --target "$SOC_IP" --phase webshell --host web-01 \
+  --source-ip "$ATK_IP" --soc-url "$SOC_URL" \
+  --confirm-lab --apply
+
+python scripts/scenario_attaque_vm.py \
+  --target "$SOC_IP" --phase persist --host web-01 \
+  --source-ip "$ATK_IP" --soc-url "$SOC_URL" \
+  --confirm-lab --apply
+```
+
+**Attendu** :
+- `webshell_php` (Critical, T1505.003) et `file_integrity` (High, T1565.001) ;
+- `user_account_created` (High, T1136.001) et `sudoers_tampering` (Critical,
+  T1548.003).
+
+Les playbooks `contain_webshell`, `contain_account_creation` et
+`contain_sudoers_tampering` exigent une approbation (`requires_approval: true`).
+Aucune commande (`useradd`, `visudo`, dépôt de fichier) n'est exécutée sur la
+cible : seuls les événements `auth.log`/FIM équivalents sont injectés.
+
+### 7bis.3 Corrélation hybride NIDS → HIDS
+
+```bash
+python scripts/scenario_attaque_vm.py \
+  --target "$SOC_IP" --phase hybrid \
+  --source-ip "$ATK_IP" --soc-url "$SOC_URL" \
+  --confirm-lab --apply
+```
+
+Séquence : `port_scan` (NIDS) → 4 × `ssh_auth_failure` → `ssh_auth_success`
+(HIDS), même IP source, dans une fenêtre de 30 minutes.
+
+**Attendu** : alerte `hybrid_nids_hids` (Critical, MITRE `T1046/T1110/T1078`),
+incident et playbook `block_hybrid_chain`. C'est la preuve visible du SOC
+unifié : la chaîne traverse les deux capteurs.
+
+### 7bis.4 Validation globale
+
+```bash
+python scripts/tp_validation.py --soc-url "$SOC_URL" --api-key "$SOC_API_KEY"
+python scripts/export_tp_deliverables.py --soc-url "$SOC_URL" --hours 24
+```
+
+`tp_validation.py` vérifie les endpoints, les règles/playbooks chargés et la
+présence d'alertes hybrides ; `export_tp_deliverables.py` produit les livrables
+L1–L4 dans `deliverables/tp/`.
+
+---
+
 ## 8. Phase 6 — Faux drapeau (optionnel, destructif)
 
 > **N'exécuter que si `$LEURRE_IP` n'est pas utilisé pour le pilotage du labo.**
@@ -431,6 +516,11 @@ diff <(curl -s "$SOC_URL/incidents?limit=500") /tmp/soc_incidents_before.json ||
 | 4b | beacon CV>0.35 | **aucune** | — | — | — | ☐ |
 | 4c | 16 × TXT / 60 s | `dns_tunneling` (F-16 corrigé) | `dns_tunneling` | oui | non | ☐ |
 | 5 | 3 events, 3 agents | — | `apt_data_exfil` | Critical | en attente | ☐ |
+| 5bis-a | UA Nikto + requêtes HTTP | `http_attack_tool` (si capturé) | `http_attack_tool` | High | en attente | ☐ |
+| 5bis-b | URI avec UNION SELECT | `sql_injection` (si capturé) | `sql_injection` | Critical | en attente | ☐ |
+| 5bis-c | POST webshell + FIM | `webshell_php` | `webshell_php`, `file_integrity` | Critical/High | approbation requise | ☐ |
+| 5bis-d | useradd + visudo | `user_account_created`, `sudoers_tampering` | idem + `file_integrity` | High/Critical | approbation requise | ☐ |
+| 5bis-e | port_scan → SSH échecs → succès | `hybrid_nids_hids` | `hybrid_nids_hids` | Critical | en attente | ☐ |
 | 6 | faux drapeau | — | `ssh_bruteforce` | High | **en attente** (F-03 corrigé) | ☐ |
 | 7 | GET `/rules`, `/playbooks`, `/metrics` | — | — | — | `401`/`403` après durcissement | ☐ |
 
@@ -451,9 +541,11 @@ Garde-fous du script :
 - `--confirm-lab` obligatoire ;
 - `--dry-run` par défaut, `--apply` requis pour émettre ;
 - cible doit être en RFC1918 (sauf `--lab-public-authorized`) ;
-- nombre de paquets et débit plafonnés (`--max-ports`, `--count`, `--pps`) ;
+- nombre de paquets et débit plafonnés (`--max-ports`, `--count`, `--pps`, `--http-port`) ;
 - phase `false-flag` nécessite `--confirm-impact` en plus ;
-- journal JSON horodaté de toutes les actions dans `/tmp/opencode/scenario_attaque_<date>.json`.
+- les phases `webshell`/`persist` n'exécutent aucune commande sur la cible ;
+- journal JSON horodaté de toutes les actions dans `/tmp/opencode/scenario_attaque_<date>.json` ;
+- la clé API est lue depuis `--soc-key` ou `SOC_API_KEY` (aucune clé en dur).
 
 **Ne pas utiliser `test_traffic_generator.py` depuis la VM attaquante** (F-24) : il usurpe la passerelle
 par défaut (`test_traffic_generator.py:77-78`) et replie sur `8.8.8.8` sans borne (`:186-193`).
