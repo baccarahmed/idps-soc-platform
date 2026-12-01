@@ -60,4 +60,8 @@ venv/
 # --- Frontend build artifacts ---
 node_modules/
 dist/
+
+# --- Livrables TP générés (reproductibles via scripts/export_tp_deliverables.py) ---
+deliverables/tp/
+
 .superpowers/
