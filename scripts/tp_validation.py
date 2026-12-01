@@ -212,8 +212,8 @@ def check_suricata(
         return _check(
             "suricata",
             "Adaptateur Suricata (IDS)",
-            "warn" if not strict_data else "fail",
-            "fichiers OK · aucune alerte suricata_alert sur la période",
+            "warn",
+            "fichiers OK · aucune alerte suricata_alert sur la période (Suricata optionnel)",
         )
     return _check(
         "suricata",
