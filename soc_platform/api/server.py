@@ -1000,7 +1000,7 @@ def create_app(
             block_fn_obj: BlockFn | None = block_fn
             if block_fn_obj is None:
                 raise HTTPException(status_code=503, detail="fonction de blocage indisponible")
-            from agent.extraction import is_blockable_ip
+            from agent.netguard import is_blockable_ip
 
             ip = payload.get("ip")
             ttl = int(payload.get("ttl_seconds", 3600))
@@ -1055,7 +1055,7 @@ def create_app(
                 raise HTTPException(
                     status_code=409, detail="Seul un blocage en attente peut etre approuve"
                 )
-            from agent.extraction import is_blockable_ip
+            from agent.netguard import is_blockable_ip
 
             if not is_blockable_ip(str(existing.get("ip") or "")):
                 raise HTTPException(status_code=422, detail="IP non blocable")

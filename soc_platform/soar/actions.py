@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from agent.extraction import is_blockable_ip
+from agent.netguard import is_blockable_ip
 from soc_platform.correlation.engine import FiredAlert
 
 
