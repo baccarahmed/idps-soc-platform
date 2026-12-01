@@ -178,6 +178,16 @@ class Settings(BaseSettings):
         description="Liste d'IP/CIDR autorisés à envoyer du syslog (séparés par des virgules).",
     )
 
+    # --- Exposition API : hôtes de confiance (P0-2) ---
+    # En production, l'API n'accepte que les hôtes déclarés (localhost et
+    # l'IP/nom du reverse-proxy). Toute requête avec un Host non déclaré est
+    # rejetée 400 par TrustedHostMiddleware.
+    trusted_hosts: str = Field(
+        default="localhost,127.0.0.1,soc-api",
+        validation_alias=AliasChoices("TRUSTED_HOSTS"),
+        description="Hôtes autorisés par l'API (séparés par des virgules).",
+    )
+
     # --- Authentification API / agents (BNF03) ---
     # P1-2 : aucune valeur par defaut ; obligatoires via .env / environnement.
     soc_api_key: str

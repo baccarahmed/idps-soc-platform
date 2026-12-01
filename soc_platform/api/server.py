@@ -46,6 +46,7 @@ from typing import Any, Callable, Optional
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Security, status, Depends
 from fastapi import UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
@@ -426,11 +427,17 @@ def create_app(
             for task in tasks:
                 await stop_worker(task)
 
+    is_production = settings.app_env == "production"
     app = FastAPI(
         title="SOC API",
         version=__version__,
         description="Backend IDPS-SOC : collecte (BF01), correlation (BF03), SOAR (BF06).",
         lifespan=_lifespan,
+        # En production, l'UI OpenAPI (docs/redoc) et le schema ouvert sont
+        # desactivees pour ne pas exposer la surface d'attaque (P0-3).
+        docs_url=None if is_production else "/docs",
+        redoc_url=None if is_production else "/redoc",
+        openapi_url=None if is_production else "/openapi.json",
     )
 
     # CORS : autorise le frontend React (Vite dev sur :5173) et le dashboard
@@ -453,6 +460,16 @@ def create_app(
         ],
         expose_headers=["X-Trace-ID", "Retry-After"],
     )
+
+    # TrustedHost : rejette les requetes dont l'en-tete Host n'est pas declare
+    # (attaques par rebond / cache-poisoning). Active en production uniquement
+    # (controle de perimetre reseau); le developpement conserve ses host
+    # locaux (localhost/127.0.0.1) sans contrainte d'en-tete.
+    if is_production:
+        app.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=[h.strip() for h in settings.trusted_hosts.split(",") if h.strip()],
+        )
 
     # ------------------------------------------------------------------ en-têtes de sécurité HTTP (P1-5)
     # frame-ancestors et X-Frame-Options doivent être envoyés par en-tête HTTP
@@ -1495,6 +1512,24 @@ def create_app(
             store_obj: AsyncEventStore = store
             return await store_obj.get_stats_risk_score(hours=hours, limit=limit, agent_id=agent_id)
 
+        # ------------------------------------------------------------------ limitation du taux de login (P0-4)
+        # Cle ``login:{ip}``, 5 requêtes par minute, au-delà 429 avec Retry-After.
+        # L'état est en mémoire (un seul processus API) ; suffisant pour briser
+        # les attaques par force brute sur l'endpoint d'authentification.
+        _login_attempts: dict[str, list[float]] = {}
+
+        def _login_rate_limited(client_ip: str) -> tuple[bool, int | None]:
+            now = time.time()
+            window = _login_attempts.setdefault(client_ip, [])
+            _login_attempts[client_ip] = [t for t in window if now - t < 60.0]
+            attempts = _login_attempts[client_ip]
+            if len(attempts) >= 5:
+                oldest = attempts[0]
+                retry_after = max(1, int(60.0 - (now - oldest)) + 1)
+                return True, retry_after
+            attempts.append(now)
+            return False, None
+
         # ------------------------------------------------------------------ authentification cookie HttpOnly (P0-3)
         @read_router.post("/auth/login", response_model=dict, tags=["auth"])
         async def auth_login(
@@ -1510,7 +1545,17 @@ def create_app(
             H2 : un cookie csrf_token (non HttpOnly, lisible par le frontend,
             Secure/SameSite=lax) est egalement defini pour la protection
             CSRF en double-submit cookie des endpoints mutateurs.
+
+            P0-4 : limitation du taux de login (cle login:{ip}, 5 req/min).
             """
+            client_ip = request.client.host if request.client else "unknown"
+            limited, retry_after = _login_rate_limited(f"login:{client_ip}")
+            if limited:
+                return JSONResponse(
+                    {"detail": "Trop de tentatives de login. Réessayez plus tard."},
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    headers={"Retry-After": str(retry_after)},
+                )
             api_key = str(payload.get("api_key", "") or "")
             # F-05 : la cle de role est verifiee cote serveur ; le role n'est
             # jamais accepte depuis le corps de requete ou le frontend.
@@ -2123,7 +2168,7 @@ def create_app(
             "timestamp": datetime.now(UTC).isoformat(),
         }
 
-    @app.get("/metrics", tags=["meta"])
+    @app.get("/metrics", tags=["meta"], dependencies=[Security(verify_api_key)])
     async def metrics() -> Response:
         """Métriques Prometheus au format texte natif (S-0.2 + Phase 3 P3).
 
