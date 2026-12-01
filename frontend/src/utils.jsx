@@ -84,6 +84,26 @@ export function useDebounce(value, delay = 300) {
   return debouncedValue;
 }
 
+/**
+ * Télécharge un objet JSON dans le navigateur (export de livrable TP).
+ * @param {unknown} data - Données sérialisables.
+ * @param {string} filename - Nom du fichier téléchargé.
+ */
+export function exportToJSON(data, filename) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], {
+    type: 'application/json;charset=utf-8;',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.setAttribute('href', url);
+  link.setAttribute('download', filename);
+  link.style.visibility = 'hidden';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 export function exportToCSV(data, filename) {
   if (!data || !data.length) return;
   const headers = Object.keys(data[0]);

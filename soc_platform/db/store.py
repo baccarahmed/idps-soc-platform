@@ -103,6 +103,39 @@ _FINGERPRINT_FIELDS = (
     "rule_id",
 )
 
+# Option B (TP2) : familles d'evenements utilisees par les vues HIDS / SOC unifie.
+# Le catalogue est explicite pour que les agregats restent stables meme si de
+# nouveaux event_type reseau apparaissent.
+HIDS_EVENT_TYPES: tuple[str, ...] = (
+    "ssh_auth_failure",
+    "ssh_auth_success",
+    "user_account_created",
+    "sudoers_tampering",
+    "webshell_php",
+    "file_integrity",
+    "apache_error",
+)
+NIDS_EVENT_TYPES: tuple[str, ...] = (
+    "syn_flood",
+    "udp_flood",
+    "port_scan",
+    "arp_spoofing",
+    "dns_exfiltration",
+    "dns_tunneling",
+    "c2_beaconing",
+    "ml_anomaly",
+)
+# event_type HIDS -> categorie lisible exposee par /stats/hids/overview.
+_HIDS_CATEGORY_BY_EVENT: dict[str, str] = {
+    "ssh_auth_failure": "auth_failures",
+    "ssh_auth_success": "auth_successes",
+    "user_account_created": "accounts_created",
+    "sudoers_tampering": "sudoers_changes",
+    "webshell_php": "webshells",
+    "file_integrity": "file_changes",
+    "apache_error": "apache_errors",
+}
+
 
 def make_fingerprint(event: dict) -> str:
     """Empreinte deterministe de l'evenement (BF02, fallback cote SOC)."""
@@ -836,6 +869,139 @@ class AsyncEventStore:
             {"hour": hour.strftime("%Y-%m-%d %H:00"), "count": int(count)}
             for hour, count in result.all()
         ]
+
+    async def get_stats_hids_overview(
+        self, hours: int = 24, agent_id: str | None = None
+    ) -> dict:
+        """Agregat HIDS (TP2) : auth.log, FIM, webshell, comptes, Apache.
+
+        Une seule requete groupee par ``event_type`` plus une par hote evite de
+        charger les evenements bruts cote navigateur. Les categories absentes
+        sont retournees a zero pour que la vue affiche toujours le meme contrat.
+        """
+        since = datetime.now(UTC) - timedelta(hours=hours)
+        type_stmt = select(
+            Event.event_type, func.count(Event.event_id).label("count")
+        ).where(
+            Event.timestamp >= since,
+            Event.event_type.in_(HIDS_EVENT_TYPES),
+        )
+        host_stmt = select(
+            Event.host, func.count(Event.event_id).label("count")
+        ).where(
+            Event.timestamp >= since,
+            Event.event_type.in_(HIDS_EVENT_TYPES),
+            Event.host.is_not(None),
+        )
+        if agent_id:
+            type_stmt = type_stmt.where(Event.agent_id == agent_id)
+            host_stmt = host_stmt.where(Event.agent_id == agent_id)
+        type_stmt = type_stmt.group_by(Event.event_type).order_by(
+            func.count(Event.event_id).desc()
+        )
+        host_stmt = (
+            host_stmt.group_by(Event.host)
+            .order_by(func.count(Event.event_id).desc())
+            .limit(20)
+        )
+        async with self._engine.begin() as conn:
+            type_result = await conn.execute(type_stmt)
+            host_result = await conn.execute(host_stmt)
+
+        counts = {
+            str(event_type or "unknown"): int(count)
+            for event_type, count in type_result.all()
+        }
+        categories = {
+            category: counts.get(event_type, 0)
+            for event_type, category in _HIDS_CATEGORY_BY_EVENT.items()
+        }
+        hosts = [
+            {"host": str(host), "count": int(count)}
+            for host, count in host_result.all()
+        ]
+        return {
+            "window_hours": hours,
+            "total": sum(counts.values()),
+            "counts": counts,
+            "categories": categories,
+            "hosts": hosts,
+        }
+
+    async def get_stats_soc_unified(
+        self, hours: int = 24, agent_id: str | None = None
+    ) -> dict:
+        """Vue unifiee NIDS + HIDS (TP2) : volumes par famille et alertes hybrides.
+
+        Les alertes ``hybrid_nids_hids`` proviennent de la correlation entre les
+        deux capteurs : c'est l'indicateur qui materialise le SOC unifie.
+        """
+        since = datetime.now(UTC) - timedelta(hours=hours)
+        all_types = NIDS_EVENT_TYPES + HIDS_EVENT_TYPES
+        type_stmt = select(
+            Event.event_type, func.count(Event.event_id).label("count")
+        ).where(
+            Event.timestamp >= since,
+            Event.event_type.in_(all_types),
+        )
+        if agent_id:
+            type_stmt = type_stmt.where(Event.agent_id == agent_id)
+        type_stmt = type_stmt.group_by(Event.event_type).order_by(
+            func.count(Event.event_id).desc()
+        )
+
+        hybrid_stmt = select(func.count(Alert.alert_id)).where(
+            Alert.rule_id == "hybrid_nids_hids", Alert.ts >= since
+        )
+        ip_stmt = select(
+            Alert.source_ip, func.count(Alert.alert_id).label("count")
+        ).where(
+            Alert.rule_id == "hybrid_nids_hids",
+            Alert.ts >= since,
+            Alert.source_ip.is_not(None),
+        )
+        if agent_id:
+            hybrid_stmt = hybrid_stmt.where(Alert.agent_id == agent_id)
+            ip_stmt = ip_stmt.where(Alert.agent_id == agent_id)
+        ip_stmt = (
+            ip_stmt.group_by(Alert.source_ip)
+            .order_by(func.count(Alert.alert_id).desc())
+            .limit(20)
+        )
+
+        async with self._engine.begin() as conn:
+            type_result = await conn.execute(type_stmt)
+            hybrid_result = await conn.execute(hybrid_stmt)
+            ip_result = await conn.execute(ip_stmt)
+
+        counts = {
+            str(event_type or "unknown"): int(count)
+            for event_type, count in type_result.all()
+        }
+        nids_by_type = {
+            event_type: counts[event_type]
+            for event_type in NIDS_EVENT_TYPES
+            if event_type in counts
+        }
+        hids_by_type = {
+            event_type: counts[event_type]
+            for event_type in HIDS_EVENT_TYPES
+            if event_type in counts
+        }
+        hybrid_alerts = int(hybrid_result.scalar() or 0)
+        return {
+            "window_hours": hours,
+            "nids": {"total": sum(nids_by_type.values()), "by_type": nids_by_type},
+            "hids": {"total": sum(hids_by_type.values()), "by_type": hids_by_type},
+            "hybrid": {
+                "alerts": hybrid_alerts,
+                "source_ips": [str(ip) for ip, _ in ip_result.all()],
+            },
+            "totals": {
+                "events": sum(nids_by_type.values()) + sum(hids_by_type.values()),
+                "alerts": hybrid_alerts,
+            },
+        }
 
     async def get_stats_protocols(self, agent_id: str | None = None) -> list[dict]:
         """Répartition des événements par protocole (graphe donut)."""

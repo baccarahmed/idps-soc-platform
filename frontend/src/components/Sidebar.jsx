@@ -13,12 +13,14 @@ import {
   ChevronRight,
   ExternalLink,
   FileText,
+  GitMerge,
   Network,
   RotateCcw,
   PlayCircle,
   Search,
   ScrollText,
   ShieldAlert,
+  ShieldCheck,
   Wifi,
 } from 'lucide-react';
 
@@ -64,6 +66,8 @@ const MENU_SECTIONS = [
       { id: 'soc-indicators', label: 'Indicateurs SOC', icon: BarChart3, view: 'socIndicators' },
       { id: 'topology', label: 'Topologie réseau', icon: Network, view: 'networkTopology' },
       { id: 'threat-intelligence', label: 'Indicateur de menace', icon: ShieldAlert, view: 'threatIntelligence' },
+      { id: 'hids', label: 'Détections hôte (HIDS)', icon: ShieldCheck, view: 'hids' },
+      { id: 'unified-soc', label: 'SOC unifié', icon: GitMerge, view: 'unifiedSoc' },
     ],
   },
   {

@@ -249,6 +249,9 @@ export const endpoints = {
   statsAlertsByAttackType: '/stats/alerts-by-attack-type',
   statsTopAttackers: (limit = 20) => `/stats/top-attackers?limit=${limit}`,
   statsEnrichments: '/stats/enrichments',
+  // --- Vues HIDS / SOC unifié (Option B, TP2) ---
+  statsHidsOverview: (hours = 24) => `/stats/hids/overview?hours=${hours}`,
+  statsSocUnified: (hours = 24) => `/stats/soc/unified?hours=${hours}`,
   statsAttacksOverTime: (hours = 24) => `/stats/attacks-over-time?hours=${hours}`,
   statsTopDestIps: (limit = 20) => `/stats/top-dest-ips?limit=${limit}`,
   alerts: (limit = 10) => `/alerts?limit=${limit}`,

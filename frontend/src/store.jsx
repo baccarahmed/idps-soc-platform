@@ -18,7 +18,32 @@ export const EMPTY_FILTERS = Object.freeze({
   destIp: '',
   protocol: '',
   ruleId: '',
+  // Période d'analyse partagée par les vues HIDS et SOC unifié (TP2).
+  period: '24',
 });
+
+/**
+ * Périodes proposées par le sélecteur global. La valeur est le nombre
+ * d'heures sous forme de chaîne (compatible avec un <select> contrôlé).
+ */
+export const PERIOD_OPTIONS = Object.freeze([
+  { value: '24', label: '24 h' },
+  { value: '72', label: '72 h' },
+  { value: '168', label: '7 j' },
+  { value: '720', label: '30 j' },
+]);
+
+const ALLOWED_PERIOD_HOURS = new Set(PERIOD_OPTIONS.map((option) => Number(option.value)));
+
+/**
+ * Convertit la période du store en heures exploitables par l'API.
+ * Toute valeur absente ou hors catalogue retombe sur 24 h : l'interface ne
+ * peut donc jamais envoyer une fenêtre arbitraire au backend.
+ */
+export function periodToHours(period) {
+  const hours = Number(period);
+  return ALLOWED_PERIOD_HOURS.has(hours) ? hours : 24;
+}
 
 const SOCFiltersContext = createContext(null);
 

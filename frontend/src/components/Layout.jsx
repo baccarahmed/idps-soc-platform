@@ -168,6 +168,8 @@ const viewTitles = {
   socIndicators: 'Indicateurs SOC',
   networkTopology: 'Topologie réseau',
   threatIntelligence: 'Indicateur de menace',
+  hids: 'Détections hôte (HIDS)',
+  unifiedSoc: 'SOC unifié',
   simulation: 'Simulation et entraînement IA',
 };
 
@@ -179,5 +181,7 @@ const viewSubtitles = {
   socIndicators: 'MTTD, MTTR, faux positifs, couverture MITRE, actifs critiques',
   networkTopology: 'Flux source→dest, Est-Ouest/Nord-Sud, mouvement latéral, score de risque',
   threatIntelligence: 'Score explicable, facteurs pondérés et vecteurs d’attaque',
+  hids: 'Authentification, intégrité fichier, webshells et comptes système',
+  unifiedSoc: 'Corrélation NIDS + HIDS et chaînes d’attaque multi-capteurs',
   simulation: 'Trafic synthétique des agents Docker et entraînement des modèles ML',
 };

@@ -16,6 +16,8 @@ import SimulationPanel from './components/SimulationPanel';
 import SOCIndicators from './components/SOCIndicators';
 import NetworkTopology from './components/NetworkTopology';
 import ThreatIntelligence from './components/ThreatIntelligence';
+import Hids from './components/Hids';
+import UnifiedSOC from './components/UnifiedSOC';
 import ModeToggle from './components/ModeToggle';
 import { SidebarProvider } from './components/Sidebar';
 import { setModeFilter } from './api';
@@ -30,6 +32,8 @@ const VIEWS = {
   socIndicators: SOCIndicators,
   networkTopology: NetworkTopology,
   threatIntelligence: ThreatIntelligence,
+  hids: Hids,
+  unifiedSoc: UnifiedSOC,
 };
 
 export default function App() {

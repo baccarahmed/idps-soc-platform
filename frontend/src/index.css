@@ -1270,6 +1270,24 @@ a:focus-visible {
   box-shadow: 0 0 0 2px var(--accent-glow-soft);
 }
 
+/* Sélecteur de période partagé (vues HIDS / SOC unifié, TP2). */
+.period-select {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.period-select .select {
+  width: auto;
+  min-width: 88px;
+}
+
+.period-select-label {
+  white-space: nowrap;
+}
+
 .filter-footer {
   display: flex;
   align-items: center;

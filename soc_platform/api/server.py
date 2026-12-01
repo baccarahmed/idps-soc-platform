@@ -1202,6 +1202,37 @@ def create_app(
             store_obj: AsyncEventStore = store
             return await store_obj.get_stats_events_by_type(agent_id=agent_id)
 
+        # ------------------------------------------------------------------ HIDS / SOC unifie (Option B, TP2)
+        @read_router.get(
+            "/stats/hids/overview",
+            response_model=dict,
+            dependencies=[Security(verify_api_key)],
+        )
+        async def stats_hids_overview(
+            hours: int = Query(24, ge=1, le=720),
+            agent_id: str | None = None,
+        ) -> dict:
+            """Agregat HIDS : auth.log, FIM, webshell, comptes, erreurs Apache."""
+            store_obj: AsyncEventStore = store
+            return await store_obj.get_stats_hids_overview(
+                hours=hours, agent_id=agent_id
+            )
+
+        @read_router.get(
+            "/stats/soc/unified",
+            response_model=dict,
+            dependencies=[Security(verify_api_key)],
+        )
+        async def stats_soc_unified(
+            hours: int = Query(24, ge=1, le=720),
+            agent_id: str | None = None,
+        ) -> dict:
+            """Vue unifiee NIDS + HIDS et alertes de correlation hybride."""
+            store_obj: AsyncEventStore = store
+            return await store_obj.get_stats_soc_unified(
+                hours=hours, agent_id=agent_id
+            )
+
         @read_router.get(
             "/stats/top-source-ips",
             response_model=list[dict],
