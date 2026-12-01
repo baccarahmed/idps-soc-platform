@@ -193,7 +193,6 @@ services:
       POSTGRES_PORT: "5432"
     volumes:
       - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./docker/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
       - grafanadata:/var/lib/grafana
     networks:
       - data
