@@ -195,6 +195,14 @@ class Settings(BaseSettings):
     agent_2_key: str
     agent_3_key: str
 
+    # --- Capteur Suricata IDS (TP 1.1/1.2) ---
+    # Cle API du capteur Suricata (agent_id = suricata-1). Optionnelle :
+    # l'IDS n'est deploye qu'en labo. Vide = Suricata non autorise a pousser.
+    agent_suricata_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("AGENT_SURICATA_KEY", "agent_suricata_key"),
+    )
+
     # --- RBAC (F-05) : roles derives cote serveur des cles authentifiees ---
     # Format : ``SOC_ROLE_KEYS=admin=<cle>,analyst_senior=<cle>``. La cle
     # principale SOC garde le role ``SOC_DEFAULT_ROLE`` (analyst en production,
@@ -450,7 +458,10 @@ class Settings(BaseSettings):
     @property
     def agent_keys(self) -> list[str]:
         """Cles acceptees des capteurs (BNF03), en plus de ``soc_api_key``."""
-        return [self.agent_1_key, self.agent_2_key, self.agent_3_key]
+        keys = [self.agent_1_key, self.agent_2_key, self.agent_3_key]
+        if getattr(self, "agent_suricata_key", ""):
+            keys.append(self.agent_suricata_key)
+        return keys
 
     @property
     def agent_block_map(self) -> dict[str, str]:
