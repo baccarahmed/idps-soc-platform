@@ -411,8 +411,17 @@ export default function Traffic({ mode = 'realtime', onModeChange, setView }) {
     }
     setLoading(true);
     setError(null);
-    const agentQuery = `?agent_id=${encodeURIComponent(activeAgentId)}`;
-    const withAgent = (path) => `${path}${agentQuery}`;
+    const isStatsPath = (path) => path.includes('/stats/');
+    const withAgent = (path) => {
+      if (isStatsPath(path)) return path;
+      const qIndex = path.indexOf('?');
+      const pathname = qIndex >= 0 ? path.slice(0, qIndex) : path;
+      const search = qIndex >= 0 ? path.slice(qIndex + 1) : '';
+      const params = new URLSearchParams(search);
+      if (!params.has('agent_id')) params.append('agent_id', activeAgentId);
+      const qs = params.toString();
+      return qs ? `${pathname}?${qs}` : pathname;
+    };
     const requests = {
       overview: apiFetch(withAgent(endpoints.statsOverview)),
       alertsBySeverity: apiFetch(withAgent(endpoints.statsAlertsBySeverity)),

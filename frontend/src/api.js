@@ -129,13 +129,17 @@ function injectAgentId(path) {
   const isStatsEndpoint = path.includes('/stats/');
   if (isStatsEndpoint) return path;
 
-  const url = new URL(path, 'http://localhost');
-  // Un agent_id explicite (segment sélectionné, simulation, test) est une
-  // intention métier : il n'est jamais écrasé par le filtre de mode global.
-  if (!url.searchParams.has('agent_id')) {
-    url.searchParams.append('agent_id', agentId);
+  // Utiliser URLSearchParams pour éviter les doubles '?' quand le chemin
+  // contient déjà des paramètres de requête (ex: /events?limit=100).
+  const qIndex = path.indexOf('?');
+  const pathname = qIndex >= 0 ? path.slice(0, qIndex) : path;
+  const search = qIndex >= 0 ? path.slice(qIndex + 1) : '';
+  const params = new URLSearchParams(search);
+  if (!params.has('agent_id')) {
+    params.append('agent_id', agentId);
   }
-  return url.pathname + url.search;
+  const qs = params.toString();
+  return qs ? `${pathname}?${qs}` : pathname;
 }
 
 /**
