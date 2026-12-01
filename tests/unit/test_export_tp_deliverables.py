@@ -29,6 +29,7 @@ def _payloads() -> dict[str, tuple[int, object]]:
             [{"alert_id": 1, "rule_id": "hybrid_nids_hids", "source_ip": "192.168.1.77"}],
         ),
         "/alerts?limit=200": (200, [{"alert_id": 1, "rule_id": "ssh_bruteforce"}]),
+        "/events?event_type=suricata_alert": (200, [{"event_type": "suricata_alert"}]),
     }
 
 
@@ -50,6 +51,15 @@ def _prepare_repo(tmp_path):
     (tmp_path / "RULES_CATALOG.md").write_text(
         "\n".join(validation.REQUIRED_RULES), encoding="utf-8"
     )
+    for rel in (
+        "soc_platform/collector/suricata_adapter.py",
+        "soc_platform/config/rules/suricata_alert.yaml",
+        "soc_platform/config/playbooks/triage_suricata_alert.yaml",
+        "docker-compose.suricata.yml",
+    ):
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("placeholder", encoding="utf-8")
     return tmp_path
 
 

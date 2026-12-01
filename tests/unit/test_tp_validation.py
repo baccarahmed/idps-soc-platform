@@ -23,6 +23,7 @@ def _payloads() -> dict[str, tuple[int, object]]:
                 "totals": {"events": 21, "alerts": 2},
             },
         ),
+        "/events?event_type=suricata_alert": (200, [{"event_type": "suricata_alert"}]),
     }
 
 
@@ -44,6 +45,16 @@ def _prepare_repo(tmp_path):
     (tmp_path / "RULES_CATALOG.md").write_text(
         "\n".join(validation.REQUIRED_RULES), encoding="utf-8"
     )
+    # Fichiers Suricata attendus par check_suricata.
+    for rel in (
+        "soc_platform/collector/suricata_adapter.py",
+        "soc_platform/config/rules/suricata_alert.yaml",
+        "soc_platform/config/playbooks/triage_suricata_alert.yaml",
+        "docker-compose.suricata.yml",
+    ):
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("placeholder", encoding="utf-8")
     return tmp_path
 
 
@@ -53,9 +64,9 @@ def test_all_checks_pass_with_live_like_payloads(monkeypatch, tmp_path):
 
     report = validation.run_checks("http://soc", None, 24)
 
-    assert report["summary"] == {"passed": 7, "warnings": 0, "failed": 0}
+    assert report["summary"] == {"passed": 8, "warnings": 0, "failed": 0}
     assert {check["id"] for check in report["checks"]} == {
-        "health", "rules", "playbooks", "hids", "unified", "deliverables", "catalog"
+        "health", "rules", "playbooks", "hids", "unified", "suricata", "deliverables", "catalog"
     }
 
 

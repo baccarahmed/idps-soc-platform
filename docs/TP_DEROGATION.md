@@ -30,16 +30,26 @@ La décision est cohérente avec les règles du projet : **aucune nouvelle
 dépendance sans validation**, interface en français, design system et couleurs
 de sévérité existants conservés.
 
+### Évolution « Hybride ciblé » (décembre 2026)
+
+L'architecture a été complétée par une approche **hybride ciblée** : Suricata
+(est IDS uniquement, filtre BPF limité au labo, aucun auto-drop) et Grafana
+(lecture seule, aucun port hôte, authentification obligatoire) ont été intégrés
+pour rendre les lignes 1.1, 1.2 et 1.7 de la matrice **conformes**. Wazuh et
+ELK restent des **équivalences documentées** (voir section 3.2 et ci-dessous),
+justifiées par le coût, la duplication de stockage et l'existence de deux
+sources de vérité.
+
 ## 3. Correspondance fonctionnelle
 
 ### 3.1 TP1 — NIDS / SIEM / dashboards
 
 | Brique imposée | Équivalent dans le projet | Écart |
 |---|---|---|
-| Suricata (signatures) | Détections Scapy (`agent/detection.py`) + règles SOC YAML | Pas de moteur de signatures externe ; les règles sont du code Python et des règles de corrélation |
-| Règles `local.rules` | Règles `http_attack_tool`, `sql_injection`, `port_scan`, `syn_flood`, etc. | Signature HTTP par User-Agent/URI, pas par inspection complète de flux |
-| ELK / Splunk | Ingestion FastAPI + Redis Streams + TimescaleDB + API de recherche | Pas de langage SPL/KQL ; filtres REST paramétrés |
-| Kibana / Grafana | Vues React + Chart.js | Graphiques intégrés à l'application, pas de tableaux de bord externes |
+| Suricata (signatures) | **Suricata IDS intégré** (EVE JSON → adaptateur → pipeline SOC) + règles locales `docker/suricata/rules/local.rules` | Moteur de signatures externe désormais présent en mode IDS (pas d'auto-drop) |
+| Règles `local.rules` | Règles Suricata `local.rules` (sid 1000000+) + règles SOC YAML | Inspection complète de flux via Suricata (libhtp) pour la partie HTTP |
+| ELK / Splunk | Ingestion FastAPI + Redis Streams + TimescaleDB + API de recherche | Pas de langage SPL/KQL ; filtres REST paramétrés — **équivalence documentée** (coût, duplication de stockage, deux sources de vérité) |
+| Kibana / Grafana | **Grafana OSS intégré** (lecture seule, rôle `grafana_ro`) + vues React | Tableaux de bord externes désormais présents en lecture seule |
 | Alertes et rapports | Playbooks SOAR, exports CSV/JSON, livrables L1–L4 | Rapports générés par script, pas par un moteur de reporting SIEM |
 
 ### 3.2 TP2 — HIDS / Wazuh / SOC unifié
@@ -54,11 +64,30 @@ de sévérité existants conservés.
 | Réponse active | Playbooks SOAR avec approbation obligatoire | Action via API agent, pas de commande Wazuh `active-response` |
 | SOC unifié | Règle `hybrid_nids_hids` + vue `UnifiedSOC` | Corrélation sur séquence d'événements normalisés, pas sur un bus multi-sources complet |
 
+### 3.3 Justification de la non-installation de Wazuh et ELK
+
+Wazuh et ELK ne sont pas installés. Les raisons sont :
+
+1. **Coût et ressources** : Wazuh + ELK nécessitent plusieurs conteneurs
+   (manager, indexer, dashboard) et plusieurs Go de RAM, incompatibles avec
+   l'environnement de laboratoire (11 Go RAM, disque saturé).
+2. **Duplication de stockage** : ELK indexerait une seconde copie des mêmes
+   événements déjà stockés dans TimescaleDB (hypertable), sans valeur ajoutée.
+3. **Deux sources de vérité** : la corrélation et les incidents sont déjà
+   produits par le pipeline SOC unifié ; ajouter Wazuh créerait un second moteur
+   de corrélation divergent.
+4. **Équivalence fonctionnelle vérifiable** : l'agent HIDS (`scripts/hids_agent.py`),
+   la FIM, le SCA, les décodeurs et les règles YAML assurent les capacités
+   attendues (voir matrice, lignes 2.1–2.7). La preuve est dans les tests
+   unitaires et le scénario de laboratoire.
+
 ## 4. Preuves de mise en œuvre
 
 | Capacité | Fichier principal | Test de référence |
 |---|---|---|
 | Champs HIDS normalisés | `soc_platform/normalizer/schema.py`, `soc_platform/db/store.py` | `tests/unit/test_hids_schema.py` |
+| Adaptateur Suricata (IDS) | `soc_platform/collector/suricata_adapter.py`, `docker/suricata/` | `tests/unit/test_suricata_adapter.py`, `test_suricata_e2e.py` |
+| Grafana lecture seule | `docker/grafana/`, `soc_platform/db/migrations/versions/0009_grafana_views.py` | `tests/unit/test_grafana_views.py` |
 | Migration additive | `soc_platform/db/migrations/versions/0008_event_hids_fields.py` | suite de migrations |
 | Détection HTTP/SQLi | `agent/detection.py`, `tests/unit/test_http_detection.py` | `tests/unit/test_http_detection.py` |
 | Agent HIDS et FIM | `scripts/hids_agent.py` | `tests/unit/test_hids_agent.py` |

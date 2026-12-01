@@ -177,6 +177,52 @@ def check_unified(
     )
 
 
+def check_suricata(
+    base_url: str, api_key: str | None, hours: int, strict_data: bool
+) -> dict[str, str]:
+    """Contrôle optionnel de l'adaptateur Suricata (IDS, P0-6 / TP 1.1-1.2)."""
+    # Preuve au niveau du dépôt : l'adaptateur et la règle doivent exister.
+    adapter = REPO_ROOT / "soc_platform" / "collector" / "suricata_adapter.py"
+    rule = REPO_ROOT / "soc_platform" / "config" / "rules" / "suricata_alert.yaml"
+    playbook = REPO_ROOT / "soc_platform" / "config" / "playbooks" / "triage_suricata_alert.yaml"
+    compose = REPO_ROOT / "docker-compose.suricata.yml"
+    missing = [
+        path.name for path in (adapter, rule, playbook, compose) if not path.is_file()
+    ]
+    if missing:
+        return _check(
+            "suricata",
+            "Adaptateur Suricata (IDS)",
+            "fail",
+            f"fichiers manquants : {', '.join(missing)}",
+        )
+    # Contrôle optionnel des données.
+    status, payload = api_get(
+        base_url, "/events?event_type=suricata_alert&limit=5", api_key
+    )
+    if status != 200:
+        return _check(
+            "suricata",
+            "Adaptateur Suricata (IDS)",
+            "warn",
+            f"fichiers OK · API HTTP {status}",
+        )
+    items = payload if isinstance(payload, list) else []
+    if not items:
+        return _check(
+            "suricata",
+            "Adaptateur Suricata (IDS)",
+            "warn" if not strict_data else "fail",
+            "fichiers OK · aucune alerte suricata_alert sur la période",
+        )
+    return _check(
+        "suricata",
+        "Adaptateur Suricata (IDS)",
+        "pass",
+        f"fichiers OK · {len(items)} alerte(s) Suricata",
+    )
+
+
 def check_deliverables() -> dict[str, str]:
     missing = [path for path in REQUIRED_DELIVERABLES if not (REPO_ROOT / path).is_file()]
     return _check(
@@ -210,6 +256,7 @@ def run_checks(
         check_playbooks(base_url, api_key),
         check_hids(base_url, api_key, hours, strict_data),
         check_unified(base_url, api_key, hours, strict_data),
+        check_suricata(base_url, api_key, hours, strict_data),
         check_deliverables(),
         check_catalog(),
     ]

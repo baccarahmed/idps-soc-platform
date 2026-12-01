@@ -44,6 +44,19 @@ docker compose up -d --force-recreate postgres redis soc-api
 
 Les 3 agents rejouent le même pcap avec des `agent_id` distincts, ce qui produit une corrélation multi-agents réelle (ce n'est pas une simulation interne à un seul processus).
 
+### Architecture hybride (optionnelle)
+
+Pour rendre les TP1/TP2 conformes, deux briques optionnelles peuvent être
+activées sans modifier le SOC unifié :
+
+- **Suricata IDS** (capture passive, aucun auto-drop) :
+  `SURICATA_BPF_FILTER='net 192.168.1.0/24' docker-compose -f docker-compose.yml -f docker-compose.suricata.yml up -d suricata`
+- **Grafana** (lecture seule) + reverse proxy TLS :
+  `GRAFANA_ADMIN_PASSWORD=... GRAFANA_DB_PASSWORD=... docker-compose up -d grafana nginx`
+
+Voir `docs/ARCHITECTURE_HYBRIDE.md` pour le détail. L'API est alors accessible
+via `https://<hôte>/` (nginx) et le tableau de bord Grafana via `/grafana/`.
+
 > PostgreSQL (`5432`) et Redis (`6379`) ne sont **pas publiés sur l'hôte** : les sondes de déploiement
 > passent par `docker compose exec` (`deploy-all-in-one.ps1`, `run_all.ps1`). Redis démarre avec
 > `--requirepass "$REDIS_PASSWORD"`. Les agents Docker écoutent sur `0.0.0.0:9100` uniquement dans

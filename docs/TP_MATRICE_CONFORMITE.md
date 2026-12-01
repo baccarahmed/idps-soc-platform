@@ -19,13 +19,13 @@ Date de référence : 1er décembre 2026.
 
 | # | Capacité attendue | Mise en œuvre dans le projet | Statut | Preuves |
 |---|---|---|---|---|
-| 1.1 | Collecte du trafic réseau | Agent Scapy `agent_live.py` : capture sur interface, décodage IP/TCP/UDP/DNS/ARP | Équivalent | `scripts/agent_live.py`, `agent/extraction.py`, `tests/unit/test_extraction.py` |
-| 1.2 | Détection par signatures réseau | Moteur de détection local (scan, flood, DNS, beaconing, ARP) + normalisation `idps_adapter` | Équivalent | `agent/detection.py`, `soc_platform/normalizer/idps_adapter.py`, `tests/unit/test_detection_*.py` |
+| 1.1 | Collecte du trafic réseau | Agent Scapy `agent_live.py` + Suricata IDS (EVE JSON) en capture passive sur l'interface labo | **Conforme** | `scripts/agent_live.py`, `agent/extraction.py`, `docker/suricata/suricata.yaml`, `soc_platform/collector/suricata_adapter.py`, `tests/unit/test_suricata_adapter.py` |
+| 1.2 | Détection par signatures réseau | Moteur de détection local + règles Suricata (sid 1000000+) + normalisation `suricata_adapter` | **Conforme** | `agent/detection.py`, `docker/suricata/rules/local.rules`, `soc_platform/normalizer/idps_adapter.py`, `tests/unit/test_detection_*.py` |
 | 1.3 | Détection des attaques web | User-Agent d'outils (Nikto, sqlmap, …) et motifs SQLi dans l'URI, propagés en événements `http_attack_tool` / `sql_injection` | Conforme | `agent/detection.py`, `soc_platform/config/rules/http_attack_tool.yaml`, `sql_injection.yaml`, `tests/unit/test_http_detection.py` |
 | 1.4 | Réponse IPS / blocage | Playbooks SOAR `block_*` : blocage `pending` puis application par l'agent après approbation, TTL borné, audit | Équivalent | `soc_platform/soar/`, `soc_platform/config/playbooks/block_*.yaml`, `tests/unit/test_soar_approval_routing.py` |
 | 1.5 | Centralisation SIEM | Ingestion REST/syslog, file Redis Streams, stockage TimescaleDB, API de lecture | Équivalent | `soc_platform/collector/`, `soc_platform/db/store.py`, `soc_platform/api/server.py` |
 | 1.6 | Recherche et filtrage des journaux | Vue Événements (filtres texte, type, sévérité, IP, protocole) et API paramétrée (`limit`, `offset`, `event_type`, `source_ip`) | Équivalent | `frontend/src/components/Events.jsx`, `frontend/src/utils.jsx`, `tests/unit/test_p0_api.py` |
-| 1.7 | Tableaux de bord | Vues React (Trafic, Indicateurs SOC, Topologie, Menace) + Chart.js, animation désactivée au chargement | Équivalent | `frontend/src/components/Traffic.jsx`, `SOCIndicators.jsx`, `ThreatIntelligence.jsx`, `tests` frontend |
+| 1.7 | Tableaux de bord | Vues React + Grafana OSS (lecture seule) provisionné as code, dashboards SOC/Trafic/Alertes/Hybride/Agents | **Conforme** | `frontend/src/components/Traffic.jsx`, `docker/grafana/`, `soc_platform/db/migrations/versions/0009_grafana_views.py`, `tests/unit/test_grafana_views.py` |
 | 1.8 | Exports et rapports | Export CSV/JSON côté interface, exports JSON/Markdown côté scripts, livrables L1–L4 | Conforme | `frontend/src/utils.jsx`, `scripts/tp_validation.py`, `scripts/export_tp_deliverables.py` |
 | 1.9 | Rétention des données | Hypertable TimescaleDB, compression impossible (clé composite), purge automatique à 90 jours | Conforme | `soc_platform/db/migrations/versions/0003_timescaledb_retention.py` |
 
@@ -53,8 +53,8 @@ Date de référence : 1er décembre 2026.
 
 | Statut | TP1 | TP2 | Total |
 |---|---:|---:|---:|
-| Conforme | 3 | 8 | **11** |
-| Équivalent | 6 | 1 | **7** |
+| Conforme | 6 | 8 | **14** |
+| Équivalent | 3 | 1 | **4** |
 | Partiel | 0 | 1 | **1** |
 | Non couvert | 0 | 1 | **1** |
 | **Total** | **9** | **11** | **20** |
