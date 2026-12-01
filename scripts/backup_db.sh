@@ -9,15 +9,18 @@
 # conteneur) ou ./backups si le repertoire n'existe pas.
 #
 # Ce script effectue :
-#   1. pg_dump de la base TimescaleDB/PostgreSQL (base soc) avec compression gzip
+#   1. pg_dump de la base TimescaleDB/PostgreSQL (base soc), compression gzip
+#      puis chiffrement AES-256-CBC (PBKDF2, sel) avec BACKUP_ENCRYPTION_KEY.
+#      Sortie : soc_<timestamp>.sql.gz.enc
 #   2. redis-cli SAVE puis copie du dump.rdb
-#   3. Rotation : conserve les 7 derniers jours, supprime les plus anciens
+#   3. Rotation : conserve les BACKUP_RETENTION_DAYS derniers jours (defaut 30).
 #
 # Variables d'environnement :
 #   POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
 #   REDIS_HOST, REDIS_PORT
 #   BACKUP_DIR (surcharge du repertoire par défaut)
-#   BACKUP_RETENTION_DAYS (defaut: 7)
+#   BACKUP_ENCRYPTION_KEY (OBLIGATOIRE) : cle de chiffrement des dumps PG
+#   BACKUP_RETENTION_DAYS (defaut: 30)
 # =============================================================================
 set -euo pipefail
 
@@ -27,7 +30,14 @@ if [ ! -d "$BACKUP_DIR" ]; then
 fi
 mkdir -p "$BACKUP_DIR"
 
-RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-7}"
+RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
+
+# Cle de chiffrement obligatoire (P0-5) : sans elle, les dumps ne sont pas
+# chiffres et le script refuse de demarrer.
+if [ -z "${BACKUP_ENCRYPTION_KEY:-}" ]; then
+    echo "ERREUR : BACKUP_ENCRYPTION_KEY est obligatoire (chiffrement AES-256)." >&2
+    exit 1
+fi
 
 PG_HOST="${POSTGRES_HOST:-127.0.0.1}"
 PG_PORT="${POSTGRES_PORT:-5432}"
@@ -43,20 +53,24 @@ TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
 echo "=== Démarrage de la sauvegarde $(date -Iseconds) ==="
 
 # ---------------------------------------------------------------------------
-# 1. Sauvegarde TimescaleDB / PostgreSQL
+# 1. Sauvegarde TimescaleDB / PostgreSQL (chiffree)
 # ---------------------------------------------------------------------------
 if command -v pg_dump >/dev/null 2>&1; then
-    PG_BACKUP_FILE="${BACKUP_DIR}/soc_db_${TIMESTAMP}.sql.gz"
+    PG_BACKUP_FILE="${BACKUP_DIR}/soc_${TIMESTAMP}.sql.gz.enc"
     export PGPASSWORD="${PG_PASSWORD}"
 
-    echo "[1/2] Sauvegarde PostgreSQL (TimescaleDB) vers ${PG_BACKUP_FILE} ..."
+    echo "[1/2] Sauvegarde PostgreSQL (TimescaleDB) chiffree vers ${PG_BACKUP_FILE} ..."
     if pg_dump -h "${PG_HOST}" -p "${PG_PORT}" -U "${PG_USER}" -d "${PG_DB}" \
-            --no-owner --no-privileges --verbose 2>/tmp/pg_dump.err \
-        | gzip > "${PG_BACKUP_FILE}"; then
+            --no-owner --no-privileges 2>/tmp/pg_dump.err \
+        | gzip \
+        | openssl enc -aes-256-cbc -pbkdf2 -salt \
+            -pass env:BACKUP_ENCRYPTION_KEY \
+            -out "${PG_BACKUP_FILE}"; then
         echo "      OK : $(du -h "${PG_BACKUP_FILE}" | cut -f1)"
     else
-        echo "      ERREUR : pg_dump a échoué"
+        echo "      ERREUR : pg_dump / chiffrement a échoué"
         cat /tmp/pg_dump.err >&2 || true
+        rm -f "${PG_BACKUP_FILE}"
         exit 1
     fi
     unset PGPASSWORD
@@ -99,9 +113,9 @@ fi
 # 3. Rotation : supprimer les sauvegardes de plus de RETENTION_DAYS jours
 # ---------------------------------------------------------------------------
 echo "[3/3] Rotation (retention=${RETENTION_DAYS} jours) ..."
-find "${BACKUP_DIR}" -name "soc_db_*.sql.gz" -mtime +"${RETENTION_DAYS}" -delete 2>/dev/null || true
+find "${BACKUP_DIR}" -name "soc_*.sql.gz.enc" -mtime +"${RETENTION_DAYS}" -delete 2>/dev/null || true
 find "${BACKUP_DIR}" -name "redis_*.rdb" -mtime +"${RETENTION_DAYS}" -delete 2>/dev/null || true
 
 echo "=== Sauvegarde terminée $(date -Iseconds) ==="
 echo "Repertoire : ${BACKUP_DIR}"
-ls -lh "${BACKUP_DIR}"/soc_db_*.sql.gz "${BACKUP_DIR}"/redis_*.rdb 2>/dev/null || true
+ls -lh "${BACKUP_DIR}"/soc_*.sql.gz.enc "${BACKUP_DIR}"/redis_*.rdb 2>/dev/null || true
