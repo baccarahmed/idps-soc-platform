@@ -2,12 +2,13 @@ apiVersion: 1
 
 datasources:
   - name: SOC-Postgres
+    uid: SOC-Postgres
     type: postgres
     url: postgres:5432
-    database: ${POSTGRES_DB:-soc}
+    database: ${POSTGRES_DB}
     user: grafana_ro
     secureJsonData:
-      password: ${GRAFANA_DB_PASSWORD:-}
+      password: ${GRAFANA_DB_PASSWORD}
     jsonData:
       sslmode: disable
       postgresVersion: 1600

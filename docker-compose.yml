@@ -193,7 +193,9 @@ services:
       POSTGRES_PORT: "5432"
     volumes:
       - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/entrypoint.sh:/tmp/entrypoint.sh:ro
       - grafanadata:/var/lib/grafana
+    entrypoint: ["/bin/sh", "/tmp/entrypoint.sh"]
     networks:
       - data
       - ui
