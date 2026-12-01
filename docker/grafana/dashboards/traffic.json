@@ -1,0 +1,19 @@
+{
+  "uid": "soc-traffic",
+  "title": "SOC - traffic",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Donnees (traffic)",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "SOC-Postgres" },
+      "targets": [
+        { "rawSql": "SELECT * FROM v_events_5m LIMIT 50", "format": "table", "refId": "A" }
+      ]
+    }
+  ]
+}

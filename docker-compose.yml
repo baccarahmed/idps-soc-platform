@@ -177,6 +177,39 @@ services:
   #     target: soc
   #   command: streamlit run soc_platform/dashboard/app.py --server.port=8501
 
+  # ---------------------------------------------------------------- Grafana (lecture seule, P0-6 / TP 1.7)
+  grafana:
+    image: grafana/grafana:11.2.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD doit etre defini}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SERVER_ROOT_URL: "https://${LAB_HOST:-192.168.1.21}/grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      POSTGRES_DB: ${POSTGRES_DB:-soc}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    networks:
+      - data
+      - ui
+      - soc
+    depends_on:
+      - postgres
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 512m
+    cpus: "0.5"
+    pids_limit: 256
+
   # ---------------------------------------------------------------- reverse proxy TLS (P0-4)
   nginx:
     image: nginx:1.27-alpine
@@ -300,3 +333,4 @@ networks:
 volumes:
   pgdata:
   redisdata:
+  grafanadata:

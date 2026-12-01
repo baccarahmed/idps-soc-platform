@@ -1,0 +1,19 @@
+{
+  "uid": "soc-overview",
+  "title": "SOC - Vue d'ensemble",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Evenements (5 min)",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "SOC-Postgres" },
+      "targets": [
+        { "rawSql": "SELECT count(*) AS value FROM v_events_5m WHERE bucket > now() - interval '5 minutes'", "format": "table", "refId": "A" }
+      ]
+    }
+  ]
+}
