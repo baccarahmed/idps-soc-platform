@@ -87,7 +87,14 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
-
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 2g
+    cpus: "1.0"
+    pids_limit: 256
   # ---------------------------------------------------------------- file de messages / cache
   # Redis Streams : file d'attente durable des evenements avec acquittement.
   redis:
@@ -109,7 +116,14 @@ services:
       timeout: 3s
       retries: 10
       start_period: 5s
-
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 512m
+    cpus: "0.5"
+    pids_limit: 128
   # ---------------------------------------------------------------- plateforme centrale
   soc-api:
     build:
@@ -121,7 +135,7 @@ services:
     environment:
       <<: *soc-env
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     networks:
       - ingest
       - data
@@ -144,6 +158,14 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 1g
+    cpus: "1.0"
+    pids_limit: 256
 
   # ---------------------------------------------------------------- dashboard analyste (React frontend, lance a part)
   # NOTE : le dashboard Streamlit (soc_platform/dashboard/app.py) est absent du depot.
@@ -154,6 +176,30 @@ services:
   #     dockerfile: docker/Dockerfile
   #     target: soc
   #   command: streamlit run soc_platform/dashboard/app.py --server.port=8501
+
+  # ---------------------------------------------------------------- reverse proxy TLS (P0-4)
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/certs:/etc/nginx/certs:ro
+    networks:
+      - ui
+      - soc
+    depends_on:
+      - soc-api
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 256m
+    cpus: "0.5"
+    pids_limit: 128
 
   # ---------------------------------------------------------------- generation du pcap (usage ponctuel)
   pcapgen:
@@ -199,6 +245,14 @@ services:
     depends_on:
       soc-api:
         condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 512m
+    cpus: "0.5"
+    pids_limit: 128
 
   agent-2:
     <<: *agent

@@ -29,6 +29,9 @@ data/pcap/*.pcapng
 eve.json
 *.log.json
 
+# --- Certificats TLS labo (generes par scripts/gen_lab_tls.sh) ---
+docker/nginx/certs/*.pem
+
 # --- Python ---
 __pycache__/
 *.py[cod]
