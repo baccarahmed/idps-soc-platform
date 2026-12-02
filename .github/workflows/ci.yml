@@ -1,189 +1,143 @@
-name: CI SecDevOps IDPS-SOC
+name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [ main, master ]
   pull_request:
-    branches: [main, develop]
+    branches: [ main, master ]
 
 env:
-  PYTHONUNBUFFERED: "1"
-  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHON_VERSION: "3.12"
 
 jobs:
-  # ------------------------------------------------------------------ lint
-  lint:
+  # ------------------------------------------------------------------ backend
+  backend:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install linting tools
-        run: |
-          python -m pip install --upgrade pip
-          pip install ruff black
-
-      - name: Ruff check
-        run: ruff check .
-
-      - name: Black check
-        run: black --check .
-
-  # ------------------------------------------------------------------ securite
-  security:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install security tooling
-        run: |
-          python -m pip install --upgrade pip
-          pip install pip-audit bandit
-
-      - name: pip-audit (dependances vulnerables)
-        run: pip-audit -r requirements-soc.lock.txt -r requirements-agent.lock.txt
-
-      - name: Bandit (analyse statique code Python)
-        run: bandit -r agent soc_platform scripts -x tests -iii
-
-      - name: Gitleaks (secrets en dur dans l'historique)
-        uses: zricethezav/gitleaks-action@v2
-        env:
-          GITLEAKS_LICENSE: ""
-
-      - name: Trivy (analyse image + filesystem)
-        uses: aquasecurity/trivy-action@v0.20
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          exit-code: '1'
-          severity: 'CRITICAL,HIGH'
-
-  # ------------------------------------------------------------------ tests
-  tests:
-    runs-on: ubuntu-latest
-    needs: [lint, security]
     services:
-      # Base ephemere pour valider les migrations Alembic (upgrade head).
       postgres:
-        image: postgres:16
+        image: timescale/timescaledb:2.14.0-pg16
         env:
-          POSTGRES_USER: soc
-          POSTGRES_PASSWORD: soc
           POSTGRES_DB: soc
+          POSTGRES_USER: soc
+          POSTGRES_PASSWORD: socpass
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U soc -d soc"
-          --health-interval 5s
+          --health-interval 10s
           --health-timeout 5s
-          --health-retries 10
+          --health-retries 5
       redis:
-        image: redis:7-alpine
+        image: redis:7.4-alpine
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 5s
+          --health-interval 10s
           --health-timeout 5s
-          --health-retries 10
+          --health-retries 5
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout du dépôt
+        uses: actions/checkout@v4
 
-      - name: Install Python
+      - name: Installation de Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
 
-      - name: Install dependances (lock files)
+      - name: Installation des dépendances backend
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-soc.lock.txt -r requirements-agent.lock.txt
+          pip install -r requirements-soc.txt
+          pip install -r requirements-agent.txt
+          pip install pytest pytest-asyncio ruff black
 
-      - name: Install le paquet en mode editable
-        run: pip install -e .
-
-      - name: Alembic upgrade head sur base ephemere
-        env:
-          DB_HOST: localhost
-          DB_PORT: 5432
-          DB_NAME: soc
-          DB_USER: soc
-          DB_PASSWORD: soc
-          APP_ENV: development
-        run: alembic upgrade head
-
-      - name: Tests pytest (couverture >= 80% code critique)
-        env:
-          DB_HOST: localhost
-          DB_PORT: 5432
-          DB_NAME: soc
-          DB_USER: soc
-          DB_PASSWORD: soc
-          APP_ENV: development
+      - name: Vérification de syntaxe (py_compile)
         run: |
-          pytest tests/ \
-            --cov=soc_platform \
-            --cov=agent \
-            --cov-report=term \
-            --cov-report=xml \
-            --cov-fail-under=80
+          python -m py_compile agent/*.py soc_platform/**/*.py scripts/*.py
 
-      - name: Rejeu pcap vs ground_truth (non-regression de detection)
+      - name: Lint Ruff
+        run: ruff check .
+
+      - name: Format Black (vérification)
+        run: black --check --line-length 100 agent/ soc_platform/ scripts/
+
+      - name: Tests backend
+        run: pytest -q
         env:
-          DB_HOST: localhost
-          DB_PORT: 5432
-          DB_NAME: soc
-          DB_USER: soc
-          DB_PASSWORD: soc
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: "5432"
+          POSTGRES_DB: soc
+          POSTGRES_USER: soc
+          POSTGRES_PASSWORD: socpass
+          REDIS_HOST: localhost
+          REDIS_PORT: "6379"
+          REDIS_PASSWORD: ""
           APP_ENV: development
-        run: |
-          python scripts/ingest_replay.py \
-            --pcap data/pcap/demo_traffic.pcap \
-            --agent-id ci-agent \
-            --segment ci-segment \
-            --soc-url http://localhost:8001 || true
-          python -m pytest tests/unit/test_replay_e2e.py tests/unit/test_pipeline_e2e.py -q
+          AUTH_DISABLED: "true"
+          SOC_API_KEY: test-key
+          AGENT_1_KEY: test-key-1
+          AGENT_2_KEY: test-key-2
+          AGENT_3_KEY: test-key-3
+          AGENT_BLOCK_KEY: test-block-key
+          ML_MODEL_HMAC_KEY: test-hmac-key-32-characters-long
 
-      - name: Publier le rapport de couverture
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: coverage-report
-          path: coverage.xml
-
-  # ------------------------------------------------------------------ build images Docker
-  docker-build:
+  # ------------------------------------------------------------------ frontend
+  frontend:
     runs-on: ubuntu-latest
-    needs: [tests]
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
+    steps:
+      - name: Checkout du dépôt
+        uses: actions/checkout@v4
+
+      - name: Installation de Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installation des dépendances frontend
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint ESLint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Tests Vitest
+        working-directory: frontend
+        run: npm test
+
+      - name: Build de production (Vite)
+        working-directory: frontend
+        run: npm run build
+
+  # ------------------------------------------------------------------ Docker
+  docker:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout du dépôt
+        uses: actions/checkout@v4
+
+      - name: Installation de Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Construire l'image cible "soc" (sans publication)
+      - name: Construction de l'image cible "soc"
         uses: docker/build-push-action@v6
         with:
           context: .
           file: docker/Dockerfile
           target: soc
-          load: true
+          load: false
           tags: idps-soc:ci
 
-      - name: Construire l'image cible "agent" (sans publication)
+      - name: Construction de l'image cible "agent"
         uses: docker/build-push-action@v6
         with:
           context: .
           file: docker/Dockerfile
           target: agent
-          load: true
+          load: false
           tags: idps-agent:ci

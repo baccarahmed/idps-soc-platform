@@ -1,19 +1,47 @@
 {
   "uid": "soc-agents",
-  "title": "SOC - agents",
+  "title": "SOC - Sante des agents",
+  "tags": ["soc", "agents"],
+  "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "panels": [
     {
       "id": 1,
+      "type": "stat",
+      "title": "Nombre d'agents",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "targets": [{ "rawSql": "SELECT count(DISTINCT agent_id) AS value FROM events", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Total evenements ingérés",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "targets": [{ "rawSql": "SELECT count(*) AS value FROM events", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "barchart",
+      "title": "Evenements par agent",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "orientation": "horizontal", "showValue": "auto" },
+      "targets": [{ "rawSql": "SELECT agent_id, events AS value FROM v_agent_health ORDER BY events DESC", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 4,
       "type": "table",
-      "title": "Donnees (agents)",
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 0 },
-      "datasource": { "type": "postgres", "uid": "SOC-Postgres" },
-      "targets": [
-        { "rawSql": "SELECT * FROM v_events_5m LIMIT 50", "format": "table", "refId": "A" }
-      ]
+      "title": "Sante des agents (derniere activite)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "showHeader": true },
+      "targets": [{ "rawSql": "SELECT agent_id, events, last_seen FROM v_agent_health ORDER BY last_seen DESC", "format": "table", "refId": "A" }]
     }
   ]
 }

@@ -1,19 +1,69 @@
 {
   "uid": "soc-alerts",
-  "title": "SOC - alerts",
+  "title": "SOC - Alertes",
+  "tags": ["soc", "alerts"],
+  "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "panels": [
     {
       "id": 1,
+      "type": "stat",
+      "title": "Alertes critiques",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "red" } } },
+      "targets": [{ "rawSql": "SELECT count(*) AS value FROM events WHERE severity = 'Critical'", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Alertes hautes",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "orange" } } },
+      "targets": [{ "rawSql": "SELECT count(*) AS value FROM events WHERE severity = 'High'", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Alertes moyennes",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "yellow" } } },
+      "targets": [{ "rawSql": "SELECT count(*) AS value FROM events WHERE severity = 'Medium'", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Alertes basses",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "blue" } } },
+      "targets": [{ "rawSql": "SELECT count(*) AS value FROM events WHERE severity = 'Low'", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 5,
+      "type": "piechart",
+      "title": "Repartition par severite",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "legend": { "displayMode": "table", "placement": "right" }, "pieType": "pie" },
+      "targets": [{ "rawSql": "SELECT severity AS metric, count(*) AS value FROM v_alerts_severity GROUP BY severity", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 6,
       "type": "table",
-      "title": "Donnees (alerts)",
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 0 },
-      "datasource": { "type": "postgres", "uid": "SOC-Postgres" },
-      "targets": [
-        { "rawSql": "SELECT * FROM v_events_5m LIMIT 50", "format": "table", "refId": "A" }
-      ]
+      "title": "Alertes recentes",
+      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "showHeader": true },
+      "targets": [{ "rawSql": "SELECT timestamp, event_type, severity, source_ip, dest_ip, rule_id, agent_id FROM events WHERE severity IN ('High','Critical') ORDER BY timestamp DESC LIMIT 30", "format": "table", "refId": "A" }]
     }
   ]
 }

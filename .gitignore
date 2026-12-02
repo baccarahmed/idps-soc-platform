@@ -68,3 +68,15 @@ dist/
 deliverables/tp/
 
 .superpowers/
+
+# --- Présentations / scratch (non core, pas de valeur pour le dépôt public) ---
+frontend/src/components/deck/
+frontend/src/lib/
+frontend/deck.html
+frontend/dist-deck/
+frontend/presentation-anim-isolee.html
+frontend/src/deck-standalone.jsx
+frontend/vite.deck.config.js
+docs/superpowers/
+PRESENTATION_PDF.html
+PROMPT_*.md

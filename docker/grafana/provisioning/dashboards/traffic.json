@@ -1,19 +1,39 @@
 {
   "uid": "soc-traffic",
-  "title": "SOC - traffic",
+  "title": "SOC - Trafic reseau",
+  "tags": ["soc", "traffic"],
+  "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "panels": [
     {
       "id": 1,
-      "type": "table",
-      "title": "Donnees (traffic)",
+      "type": "timeseries",
+      "title": "Evenements par type (temps)",
       "gridPos": { "h": 8, "w": 24, "x": 0, "y": 0 },
-      "datasource": { "type": "postgres", "uid": "SOC-Postgres" },
-      "targets": [
-        { "rawSql": "SELECT * FROM v_events_5m LIMIT 50", "format": "table", "refId": "A" }
-      ]
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "bars", "fillOpacity": 80 } } },
+      "targets": [{ "rawSql": "SELECT bucket AS time, event_type, cnt AS value FROM v_events_5m ORDER BY bucket", "format": "time_series", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "barchart",
+      "title": "Evenements par protocole",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "orientation": "horizontal", "showValue": "auto" },
+      "targets": [{ "rawSql": "SELECT protocol, count(*) AS value FROM events WHERE protocol IS NOT NULL GROUP BY protocol ORDER BY value DESC", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Derniers evenements",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "showHeader": true },
+      "targets": [{ "rawSql": "SELECT timestamp, event_type, severity, source_ip, dest_ip, protocol FROM events ORDER BY timestamp DESC LIMIT 20", "format": "table", "refId": "A" }]
     }
   ]
 }

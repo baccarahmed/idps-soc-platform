@@ -1,7 +1,36 @@
-# IDPS Pédagogique : Système de Détection et de Prévention d'Intrusion avec IA
+# IDPS Pédagogique — Système de Détection et de Prévention d'Intrusion avec IA
 
-> Projet académique (PFE / évaluation universitaire) illustrant le fonctionnement interne d'un IDS/IPS,
-> avec une plateforme SOC centrale corrélant les alertes de plusieurs capteurs.
+[![CI](https://github.com/SOC-Platform-Maintainer/idps-project/actions/workflows/ci.yml/badge.svg)](https://github.com/SOC-Platform-Maintainer/idps-project/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue.svg)](pyproject.toml)
+[![React 18 + Vite](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61DAFB.svg)](frontend/)
+[![Docker Compose](https://img.shields.io/badge/Orchestration-Docker%20Compose-0db9ed.svg)](docker-compose.yml)
+
+> Plateforme SOC (Security Operations Center) pédagogique illustrant le fonctionnement interne d'un IDS/IPS,
+> avec détection par règles + machine learning, corrélation multi-capteurs, playbooks SOAR et dashboard analyste React.
+>
+> **Stack :** Python ≥ 3.11, FastAPI, Uvicorn, Streamlit, SQLAlchemy/asyncpg, TimescaleDB, Redis Streams, Scapy, scikit-learn, React 18 + Vite, Chart.js.
+
+---
+
+## 🇬🇧 English Summary (for international recruiters)
+
+This project is a complete **Intrusion Detection & Prevention System (IDPS)** with a centralized **Security Operations Center (SOC)** platform. It demonstrates professional cybersecurity engineering skills:
+
+| Domain | What's built |
+|--------|--------------|
+| **Network Security** | Packet capture with Scapy, rule-based detection (SYN flood, port scan…), IP blacklisting, OS firewall integration |
+| **SOC / SIEM** | REST + syslog ingestion, event normalization, declarative correlation engine, incident lifecycle, SOAR playbooks |
+| **Threat Intelligence** | VirusTotal, MISP, AbuseIPDB, GreyNoise, OTX, ClamAV enrichment |
+| **Machine Learning** | RandomForest / SVM anomaly detection, ensemble models, UNSW-NB15 dataset training, ONNX export |
+| **Backend API** | FastAPI, asyncpg, Redis Streams, SQLAlchemy, Alembic migrations, HMAC-signed ML artifacts |
+| **Frontend** | React 18 + Vite dashboard, Chart.js visualizations, Tailwind-inspired design system, RBAC, CSRF double-submit, HttpOnly cookies |
+| **DevOps / SecOps** | Docker Compose multi-network segmentation (ingest / data / ui / soc), non-root containers, Nginx reverse proxy TLS, Grafana read-only dashboards |
+| **Application Security** | Constant-time credential comparison, server-side role derivation, CSRF protection, SSRF webhook allowlist, private-IP blocklist, secret rotation |
+
+> **Not production-ready:** This is a pedagogical / academic project (PFE / university evaluation). Do not deploy in production without a full security audit.
+
+---
 
 ## 1. Présentation
 
@@ -43,6 +72,58 @@ docker compose up -d --force-recreate postgres redis soc-api
 ```
 
 Les 3 agents rejouent le même pcap avec des `agent_id` distincts, ce qui produit une corrélation multi-agents réelle (ce n'est pas une simulation interne à un seul processus).
+
+### Schéma d'architecture
+
+```text
+                           ┌─────────────────────────────────────────┐
+                           │       RÉSEAU CAPTEURS (ingest)          │
+                           │  agent-1 · agent-2 · agent-3 (Scapy)    │
+                           └──────────────┬──────────────────────────┘
+                                          │ pcap replay / alertes
+                                          ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    PLATEFORME SOC (soc-api — FastAPI, port 8001)            │
+│                                                                             │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────────┐   │
+│  │  Collecte   │  │ Normalisation│  │ Corrélation │  │   Incidents     │   │
+│  │  REST/syslog│  │  (schéma com.)│  │  (règles YAML)│  │   (cycle BF04) │   │
+│  └─────────────┘  └─────────────┘  └─────────────┘  └─────────────────┘   │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────────┐   │
+│  │   SOAR      │  │ Enrich. TI  │  │  Dashboard  │  │    API / Auth   │   │
+│  │  (playbooks)│  │ (VT/MISP/…) │  │   Streamlit │  │  cookie HttpOnly│   │
+│  └─────────────┘  └─────────────┘  └─────────────┘  └─────────────────┘   │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐                           │
+│  │ ML Entraînement│ │ TimescaleDB │  │   Redis   │                           │
+│  │  (scikit-learn)│ │  (séries temp.)│ │  (streams)│                           │
+│  └─────────────┘  └─────────────┘  └─────────────┘                           │
+└──────────────────┬──────────────────────────────────────────────────────────┘
+                   │ HTTP / WebSocket
+                   ▼
+         ┌─────────────────────┐      ┌─────────────────────────────┐
+         │  Frontend React+Vite│      │     Dashboard Streamlit     │
+         │  (localhost:5173)   │      │     (localhost:8501)        │
+         │  8 vues analyste    │      │  (transition, transitoire)  │
+         └─────────────────────┘      └─────────────────────────────┘
+
+Réseaux Docker séparés par zone de confiance : ingest · data · ui · soc
+Aucun port PostgreSQL / Redis publié sur l'hôte.
+```
+
+### Compétences démontrées (recrutement cybersécurité)
+
+| Domaine | Compétence | Preuve dans le dépôt |
+|---------|------------|----------------------|
+| **Sécurité réseau** | Détection d'intrusion (IDS/IPS), capture paquets Scapy, liste noire IP, pare-feu OS | `agent/sniffing.py`, `agent/detection.py`, `agent/prevention.py` |
+| **SOC / SIEM** | Ingestion, normalisation, corrélation d'alertes, gestion d'incidents | `soc_platform/collector/`, `soc_platform/correlation/`, `soc_platform/incident/` |
+| **SOAR** | Playbooks de réponse, effecteurs de blocage, gate d'approbation | `soc_platform/soar/` |
+| **Threat Intelligence** | Enrichissement observables (VirusTotal, MISP, ClamAV, AbuseIPDB…) | `soc_platform/enrichment/` |
+| **Machine Learning appliqué** | Détection d'anomalies, RandomForest/SVM, ensemble, UNSW-NB15, ONNX | `agent/ml_model.py`, `agent/ml_ensemble.py`, `train_ml.py` |
+| **Sécurité applicative** | RBAC côté serveur, CSRF double-submit, cookie HttpOnly, HMAC, SSRF allowlist | `frontend/src/api.js`, `SECURITY.md`, `docs/ANALYSE_SECURITE_IDPS.md` |
+| **Backend API** | FastAPI, SQLAlchemy async, asyncpg, Alembic, health checks | `soc_platform/api/`, `soc_platform/db/`, `alembic.ini` |
+| **Frontend SOC** | React 18 + Vite, Chart.js, design system, polling, états loading/empty/error | `frontend/src/components/`, `frontend/src/index.css` |
+| **DevOps / SecOps** | Docker Compose multi-réseaux, conteneurs non-root, Nginx reverse proxy TLS | `docker-compose.yml`, `docker/Dockerfile`, `docker/nginx/` |
+| **CI/CD & Qualité** | GitHub Actions, Ruff, Black, ESLint, Vitest, py_compile | `.github/workflows/ci.yml`, `pyproject.toml` |
 
 ### Architecture hybride (optionnelle)
 

@@ -1,19 +1,48 @@
 {
   "uid": "soc-hybrid",
-  "title": "SOC - hybrid",
+  "title": "SOC - Correlation hybride",
+  "tags": ["soc", "hybrid"],
+  "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "panels": [
     {
       "id": 1,
+      "type": "stat",
+      "title": "Alertes hybrides (NIDS->HIDS)",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "targets": [{ "rawSql": "SELECT count(*) AS value FROM events WHERE event_type IN ('port_scan','ssh_auth_failure','ssh_auth_success')", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "IPs sources uniques",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "targets": [{ "rawSql": "SELECT count(DISTINCT source_ip) AS value FROM events WHERE source_ip IS NOT NULL", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "NIDS vs HIDS dans le temps",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "lineInterpolation": "smooth", "fillOpacity": 10 } } },
+      "targets": [{ "rawSql": "SELECT bucket AS time, event_type, cnt AS value FROM v_events_5m ORDER BY bucket", "format": "time_series", "refId": "A" }]
+    },
+    {
+      "id": 4,
       "type": "table",
-      "title": "Donnees (hybrid)",
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 0 },
-      "datasource": { "type": "postgres", "uid": "SOC-Postgres" },
-      "targets": [
-        { "rawSql": "SELECT * FROM v_events_5m LIMIT 50", "format": "table", "refId": "A" }
-      ]
+      "title": "Chaines hybrides (source_ip x event_type)",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 12 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "showHeader": true },
+      "targets": [{ "rawSql": "SELECT source_ip, event_type, cnt AS evenements, first_seen, last_seen FROM v_hybrid_chains ORDER BY cnt DESC LIMIT 30", "format": "table", "refId": "A" }]
     }
   ]
 }

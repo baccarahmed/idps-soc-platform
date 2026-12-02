@@ -1,19 +1,85 @@
 {
   "uid": "soc-overview",
   "title": "SOC - Vue d'ensemble",
+  "tags": ["soc", "overview"],
+  "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "panels": [
     {
       "id": 1,
       "type": "stat",
-      "title": "Evenements (5 min)",
-      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
-      "datasource": { "type": "postgres", "uid": "SOC-Postgres" },
-      "targets": [
-        { "rawSql": "SELECT count(*) AS value FROM v_events_5m WHERE bucket > now() - interval '5 minutes'", "format": "table", "refId": "A" }
-      ]
+      "title": "Total evenements",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "targets": [{ "rawSql": "SELECT count(*) AS value FROM events", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Total alertes",
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "targets": [{ "rawSql": "SELECT count(*) AS value FROM events WHERE severity IN ('High','Critical')", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Agents actifs",
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "targets": [{ "rawSql": "SELECT count(DISTINCT agent_id) AS value FROM events", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Alertes critiques",
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "red" } } },
+      "targets": [{ "rawSql": "SELECT count(*) AS value FROM events WHERE severity = 'Critical'", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 5,
+      "type": "piechart",
+      "title": "Alertes par severite",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "legend": { "displayMode": "table", "placement": "right" }, "pieType": "pie" },
+      "targets": [{ "rawSql": "SELECT severity AS metric, count(*) AS value FROM v_alerts_severity GROUP BY severity", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Evenements par 5 minutes",
+      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "lineInterpolation": "smooth", "fillOpacity": 10 } } },
+      "targets": [{ "rawSql": "SELECT bucket AS time, event_type, cnt AS value FROM v_events_5m ORDER BY bucket", "format": "time_series", "refId": "A" }]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Top 10 IPs sources",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "showHeader": true },
+      "targets": [{ "rawSql": "SELECT source_ip, cnt AS evenements FROM v_top_src_ips LIMIT 10", "format": "table", "refId": "A" }]
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Sante des agents",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "SOC-Postgres" },
+      "options": { "showHeader": true },
+      "targets": [{ "rawSql": "SELECT agent_id, events, last_seen FROM v_agent_health ORDER BY events DESC", "format": "table", "refId": "A" }]
     }
   ]
 }
