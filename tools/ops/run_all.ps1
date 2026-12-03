@@ -187,9 +187,9 @@ Write-Host "  DÉPLOIEMENT TERMINÉ" -ForegroundColor Cyan
 Write-Host "================================================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Prochaines étapes :"
-Write-Host "    1. Tester la détection : python test_traffic_generator.py --quick"
+Write-Host "    1. Tester la détection : python tools/dev/test_traffic_generator.py --quick"
 Write-Host "    2. Vérifier les alertes : Invoke-RestMethod -Uri http://localhost:8001/alerts -Headers @{`"X-API-Key`"='" + $SocApiKey + "'}"
-Write-Host "    3. Bloquer une IP : .\soc_manage.ps1 -Action Block -IpAddress 203.0.113.45 -Reason 'Test' -Hours 1"
+Write-Host "    3. Bloquer une IP : .\tools\ops\soc_manage.ps1 -Action Block -IpAddress 203.0.113.45 -Reason 'Test' -Hours 1"
 Write-Host ""
 Write-Host "  Dashboards :"
 Write-Host "    - Streamlit : http://localhost:8501 (Docker)"

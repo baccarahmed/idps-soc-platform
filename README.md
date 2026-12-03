@@ -1,6 +1,6 @@
 # IDPS Pédagogique — Système de Détection et de Prévention d'Intrusion avec IA
 
-[![CI](https://github.com/SOC-Platform-Maintainer/idps-project/actions/workflows/ci.yml/badge.svg)](https://github.com/SOC-Platform-Maintainer/idps-project/actions/workflows/ci.yml)
+[![CI](https://github.com/baccarahmed/idps-soc-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/baccarahmed/idps-soc-platform/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue.svg)](pyproject.toml)
 [![React 18 + Vite](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61DAFB.svg)](frontend/)
@@ -29,6 +29,18 @@ This project is a complete **Intrusion Detection & Prevention System (IDPS)** wi
 | **Application Security** | Constant-time credential comparison, server-side role derivation, CSRF protection, SSRF webhook allowlist, private-IP blocklist, secret rotation |
 
 > **Not production-ready:** This is a pedagogical / academic project (PFE / university evaluation). Do not deploy in production without a full security audit.
+
+---
+
+## 📊 Aperçu du dashboard
+
+| Vue | Aperçu |
+|-----|--------|
+| **Analyse du trafic** | KPI, graphiques d'alertes par sévérité, top attaquants, ports, protocoles |
+| **Indicateur de menace** | Score explicable 0–100, facteurs pondérés, vecteurs MITRE, drill-down |
+| **Événements** | Filtres serveur, pagination, export CSV, blocage d'IP |
+
+> 📸 Ajoutez vos propres captures dans `docs/screenshots/` (voir `docs/screenshots/README.md`) et référencez-les ici pour donner un impact visuel immédiat à votre dépôt.
 
 ---
 
@@ -109,6 +121,18 @@ Les 3 agents rejouent le même pcap avec des `agent_id` distincts, ce qui produi
 Réseaux Docker séparés par zone de confiance : ingest · data · ui · soc
 Aucun port PostgreSQL / Redis publié sur l'hôte.
 ```
+
+### 🎯 Pour un recruteur / PFE (en 5 lignes)
+
+**Ce que fait ce projet :** une plateforme SOC (Security Operations Center) complète avec détection d'intrusion (IDS/IPS), corrélation multi-capteurs, playbooks SOAR, enrichissement Threat Intelligence et un dashboard analyste React. C'est un projet pédagogique de cybersécurité (PFE / évaluation universitaire), pas un outil de production.
+
+**Ma contribution :** architecture full-stack (backend FastAPI + TimescaleDB/Redis, frontend React+Vite, capteurs Python/Scapy, ML appliqué), mise en place de la sécurité applicative (RBAC serveur, CSRF double-submit, cookie HttpOnly, HMAC sur les artefacts ML, webhooks avec allowlist), et orchestration Docker multi-réseaux.
+
+**Stack :** Python ≥ 3.11, FastAPI, SQLAlchemy/asyncpg, TimescaleDB, Redis Streams, Scapy, scikit-learn, React 18 + Vite, Chart.js, Docker Compose, Nginx reverse proxy TLS.
+
+**Lancer la démo :** `cp .env.example .env` (générer les secrets), puis `docker compose up -d` et `cd frontend && npm install && npm run dev`. Accès API sur `:8001`, dashboard sur `:5173`.
+
+**Limites connues :** projet pédagogique — pas d'audit de production, secrets à révoquer avant tout déploiement réel, artefacts ML à resigner après rotation de clé (voir `SECURITY.md` et README §9).
 
 ### Compétences démontrées (recrutement cybersécurité)
 
