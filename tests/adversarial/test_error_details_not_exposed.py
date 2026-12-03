@@ -13,7 +13,6 @@ import logging
 
 import pytest
 from fastapi import FastAPI, HTTPException, Request, status
-from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 
@@ -60,7 +59,7 @@ def test_500_response_no_traceback(client: TestClient) -> None:
     assert response.status_code == 500
     text = response.text
     assert "Traceback" not in text
-    assert "File \"" not in text
+    assert 'File "' not in text
     assert "line " not in text
 
 
@@ -77,6 +76,7 @@ def test_error_logged_server_side(client: TestClient, caplog) -> None:
 def test_no_traceback_print_exc() -> None:
     """L2 : le code ne doit pas utiliser traceback.print_exc()."""
     import inspect
+
     import agent.main as main_module
 
     source = inspect.getsource(main_module)

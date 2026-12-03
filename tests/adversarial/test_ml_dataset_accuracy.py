@@ -27,9 +27,7 @@ def _env_cleanup():
 
 def test_env_example_documents_ml_dataset_path() -> None:
     """L3 : .env.example doit documenter ML_DATASET_PATH."""
-    env_example = (
-        Path(__file__).resolve().parent.parent.parent / ".env.example"
-    )
+    env_example = Path(__file__).resolve().parent.parent.parent / ".env.example"
     content = env_example.read_text(encoding="utf-8")
     assert "ML_DATASET_PATH" in content
     assert "UNSW-NB15" in content or "CIC-IDS" in content
@@ -37,11 +35,13 @@ def test_env_example_documents_ml_dataset_path() -> None:
 
 def test_env_example_warns_simulated_dataset() -> None:
     """L3 : .env.example doit documenter le dataset simulé comme fallback."""
-    env_example = (
-        Path(__file__).resolve().parent.parent.parent / ".env.example"
-    )
+    env_example = Path(__file__).resolve().parent.parent.parent / ".env.example"
     content = env_example.read_text(encoding="utf-8")
-    assert "fallback" in content.lower() or "simulé" in content.lower() or "simulated" in content.lower()
+    assert (
+        "fallback" in content.lower()
+        or "simulé" in content.lower()
+        or "simulated" in content.lower()
+    )
 
 
 def test_enforce_production_accuracy_blocks_low_accuracy(tmp_path) -> None:

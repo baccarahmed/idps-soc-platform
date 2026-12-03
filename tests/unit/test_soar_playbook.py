@@ -70,9 +70,9 @@ def test_shipped_playbooks_follow_incident_status_graph():
             if step.action != "set_status":
                 continue
             target = IncidentStatus(str(step.params["status"]))
-            assert is_transition_allowed(current, target), (
-                f"{playbook.id}: transition interdite {current.value} -> {target.value}"
-            )
+            assert is_transition_allowed(
+                current, target
+            ), f"{playbook.id}: transition interdite {current.value} -> {target.value}"
             current = target
 
 
@@ -104,18 +104,14 @@ def _approval_alert() -> FiredAlert:
 
 
 def test_plan_requires_approval_keeps_block_pending():
-    playbook = next(
-        p for p in load_playbooks(PLAYBOOKS_DIR) if p.id == "block_dns_exfiltration"
-    )
+    playbook = next(p for p in load_playbooks(PLAYBOOKS_DIR) if p.id == "block_dns_exfiltration")
     block = next(p for p in plan(playbook, _approval_alert()) if p.action == "block_ip")
     assert block.ready
     assert block.params["human_approved"] is False
 
 
 def test_plan_requires_approval_with_explicit_approval():
-    playbook = next(
-        p for p in load_playbooks(PLAYBOOKS_DIR) if p.id == "block_dns_exfiltration"
-    )
+    playbook = next(p for p in load_playbooks(PLAYBOOKS_DIR) if p.id == "block_dns_exfiltration")
     block = next(
         p for p in plan(playbook, _approval_alert(), approved=True) if p.action == "block_ip"
     )
@@ -179,11 +175,19 @@ def test_runner_executes_and_audits():
     )
     results = __import__("asyncio").run(runner.run(_alert(), incident_id=7))
     assert [r["action"] for r in results] == [
-        "block_ip", "set_status", "set_status", "set_status", "notify"
+        "block_ip",
+        "set_status",
+        "set_status",
+        "set_status",
+        "notify",
     ]
     assert all(r["ok"] for r in results)
     assert effectors.calls == [
-        ("block_ip", 7), ("set_status", 7), ("set_status", 7), ("set_status", 7), ("notify", 7)
+        ("block_ip", 7),
+        ("set_status", 7),
+        ("set_status", 7),
+        ("set_status", 7),
+        ("notify", 7),
     ]
     assert len(audit.rows) == 5
     assert audit.rows[0]["actor_type"] == "system"
@@ -311,7 +315,9 @@ def test_block_manager_routes_to_agent_client():
     )
     alert = _alert()
     alert.agent_id = "agent-2"
-    result = __import__("asyncio").run(manager.block(alert, ttl_seconds=60, reason="ssh", human_approved=True))
+    result = __import__("asyncio").run(
+        manager.block(alert, ttl_seconds=60, reason="ssh", human_approved=True)
+    )
     assert agent_2.blocked == [("198.51.100.66", 60)]
     assert agent_1.blocked == []
     assert result["agent"] == {"by": "agent-2", "ip": "198.51.100.66"}

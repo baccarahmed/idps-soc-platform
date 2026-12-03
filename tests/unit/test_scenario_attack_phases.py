@@ -213,8 +213,13 @@ def test_guardrails_false_flag_requires_confirm_impact(monkeypatch, tmp_path):
     monkeypatch.setattr(
         "sys.argv",
         [
-            "scenario", "--target", "192.168.1.21", "--phase", "false-flag",
-            "--apply", "--confirm-lab",
+            "scenario",
+            "--target",
+            "192.168.1.21",
+            "--phase",
+            "false-flag",
+            "--apply",
+            "--confirm-lab",
         ],
     )
     with pytest.raises(SystemExit, match="confirm-impact"):

@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from soc_platform.config.models import Rule, RuleMatch
@@ -183,9 +183,7 @@ class CorrelationEngine:
         """Verifie que l'evenement satisfait toutes les conditions de la regle."""
         return all(_satisfies(event, condition) for condition in conditions)
 
-    async def _process_frequency(
-        self, rule: Rule, event: dict, now: datetime
-    ) -> list[FiredAlert]:
+    async def _process_frequency(self, rule: Rule, event: dict, now: datetime) -> list[FiredAlert]:
         """Seuil sur un nombre d'evenements dans la fenetre glissante.
 
         L'etat du bucket est delegate au backend partage.
@@ -205,9 +203,7 @@ class CorrelationEngine:
             await self._backend.frequency_clear(rule.id, key)
         return fired
 
-    async def _process_sequence(
-        self, rule: Rule, event: dict, now: datetime
-    ) -> list[FiredAlert]:
+    async def _process_sequence(self, rule: Rule, event: dict, now: datetime) -> list[FiredAlert]:
         """Logique multi-etapes : l'evenement doit correspondre à l'etape suivante.
 
         Chaque condition de ``rule.match`` doit posséder un rang ``order``
@@ -314,8 +310,7 @@ def _build_sequence_alert(
     protocol = events[0][1].get("protocol")
     technique = rule.mitre[0] if rule.mitre else None
     steps = " -> ".join(
-        f"etape {c.order or i+1}:{c.field}={c.value}"
-        for i, c in enumerate(rule.match)
+        f"etape {c.order or i+1}:{c.field}={c.value}" for i, c in enumerate(rule.match)
     )
     message = (
         f"{rule.name} : sequence completee en {(last - first).total_seconds():.0f} s "

@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-MIGRATION = Path(__file__).resolve().parents[2] / "soc_platform" / "db" / "migrations" / "versions" / "0009_grafana_views.py"
+MIGRATION = (
+    Path(__file__).resolve().parents[2]
+    / "soc_platform"
+    / "db"
+    / "migrations"
+    / "versions"
+    / "0009_grafana_views.py"
+)
 
 
 def test_migration_exists() -> None:
@@ -13,7 +20,13 @@ def test_migration_exists() -> None:
 
 def test_migration_defines_readonly_views() -> None:
     text = MIGRATION.read_text(encoding="utf-8")
-    for view in ("v_events_5m", "v_alerts_severity", "v_top_src_ips", "v_hybrid_chains", "v_agent_health"):
+    for view in (
+        "v_events_5m",
+        "v_alerts_severity",
+        "v_top_src_ips",
+        "v_hybrid_chains",
+        "v_agent_health",
+    ):
         assert view in text, f"vue manquante : {view}"
     assert "CREATE OR REPLACE VIEW" in text
     # Aucune ecriture sur les tables : pas d'INSERT/UPDATE/DELETE.

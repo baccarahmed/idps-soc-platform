@@ -14,7 +14,6 @@ import json
 import logging
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
 from soc_platform.api import server as api_server
@@ -38,7 +37,7 @@ class _FakeQueue:
         async def ping(self) -> bool:  # noqa: ANN401
             return True
 
-    def _lazy_client(self) -> "_FakeQueue._Client":  # noqa: ANN401
+    def _lazy_client(self) -> _FakeQueue._Client:  # noqa: ANN401
         return self._Client()
 
 
@@ -49,7 +48,7 @@ class _FakeQueueDown:
         async def ping(self) -> bool:  # noqa: ANN401
             raise ConnectionError("redis down")
 
-    def _lazy_client(self) -> "_FakeQueueDown._Client":  # noqa: ANN401
+    def _lazy_client(self) -> _FakeQueueDown._Client:  # noqa: ANN401
         return self._Client()
 
 

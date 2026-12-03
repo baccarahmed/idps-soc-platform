@@ -41,7 +41,21 @@ _UPGRADE_DDL: list[str] = [
     "CREATE TABLE incident_transitions (\n	transition_id BIGSERIAL NOT NULL, \n	incident_id BIGINT NOT NULL, \n	from_status incident_status, \n	to_status incident_status NOT NULL, \n	actor_type TEXT NOT NULL, \n	actor_id TEXT, \n	comment TEXT, \n	playbook_run_id BIGINT, \n	ts TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \n	CONSTRAINT pk_incident_transitions PRIMARY KEY (transition_id), \n	CONSTRAINT fk_incident_transitions_incident_id_incidents FOREIGN KEY(incident_id) REFERENCES incidents (incident_id) ON DELETE CASCADE, \n	CONSTRAINT fk_incident_transitions_playbook_run_id_playbook_runs FOREIGN KEY(playbook_run_id) REFERENCES playbook_runs (run_id) ON DELETE SET NULL\n)",
 ]
 
-_TABLES_DROP_ORDER: list[str] = ["incident_transitions", "enrichments", "blocked_ips", "playbook_runs", "observables", "events", "alerts", "rules", "playbooks", "incidents", "assets", "agents", "actions"]
+_TABLES_DROP_ORDER: list[str] = [
+    "incident_transitions",
+    "enrichments",
+    "blocked_ips",
+    "playbook_runs",
+    "observables",
+    "events",
+    "alerts",
+    "rules",
+    "playbooks",
+    "incidents",
+    "assets",
+    "agents",
+    "actions",
+]
 
 
 def upgrade() -> None:

@@ -37,7 +37,10 @@ def test_zeek_config_from_env_and_args_sets_defaults(monkeypatch):
     monkeypatch.delenv("ZEEK_FOLLOW", raising=False)
 
     config = ZeekConfig.from_env_and_args(
-        soc_url="", agent_id="", batch_size=0, follow=False,
+        soc_url="",
+        agent_id="",
+        batch_size=0,
+        follow=False,
     )
     assert config.soc_api_key == "test-key-123"
     assert config.soc_api_url == "http://localhost:8001"
@@ -56,7 +59,10 @@ def test_zeek_config_fail_fast_without_api_key(monkeypatch):
 
     with pytest.raises(SystemExit) as exc_info:
         ZeekConfig.from_env_and_args(
-            soc_url="", agent_id="", batch_size=0, follow=False,
+            soc_url="",
+            agent_id="",
+            batch_size=0,
+            follow=False,
         )
     assert exc_info.value.code == 2
 
@@ -102,6 +108,7 @@ def test_ingest_dns_log_fills_dns_fields():
 
     text = dns_log.read_text(encoding="utf-8")
     from scripts.zeek_ingest import parse_zeek_tsv
+
     fields, rows = parse_zeek_tsv(text)
 
     dns_events = []
@@ -156,6 +163,7 @@ def test_ingest_malformed_lines_ignored(tmp_path):
 @patch("scripts.zeek_ingest.urllib.request.urlopen")
 def test_send_events_batch_success(mock_urlopen):
     """POST /events/batch retourne 200 => les evenements sont marques comme envoyes."""
+
     class _FakeResponse:
         status = 202
 
@@ -181,14 +189,13 @@ def test_send_events_batch_success(mock_urlopen):
     call_args = mock_urlopen.call_args
     req = call_args[0][0]
     headers = dict(req.header_items())
-    assert any(
-        k.lower() == "x-api-key" and v == "test-key" for k, v in headers.items()
-    )
+    assert any(k.lower() == "x-api-key" and v == "test-key" for k, v in headers.items())
 
 
 @patch("scripts.zeek_ingest.urllib.request.urlopen")
 def test_send_events_batch_server_error(mock_urlopen):
     """Erreur serveur => les evenements sont marques comme rejetes."""
+
     class _FakeResponse:
         status = 500
 

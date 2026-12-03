@@ -20,14 +20,13 @@ documentees dans ``.env.example`` : ``DB_HOST`` -> ``db_host``.
 
 from __future__ import annotations
 
-import hmac
 import logging
 import os
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote_plus, urlencode
 
-from pydantic import AliasChoices, computed_field, Field, model_validator
+from pydantic import AliasChoices, Field, computed_field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -307,7 +306,7 @@ class Settings(BaseSettings):
         return any(pattern in lowered for pattern in _WEAK_SECRET_PATTERNS)
 
     @model_validator(mode="after")
-    def _reject_insecure_defaults(self) -> "Settings":
+    def _reject_insecure_defaults(self) -> Settings:
         """Refuse les secrets vides, faibles ou trop courts (P1-2, C1, fail-fast).
 
         Les champs de _SECRET_REQUIRED n'ont plus de valeur par defaut : s'ils
@@ -330,7 +329,9 @@ class Settings(BaseSettings):
         # l'authentification est desactivee (evite une configuration piège
         # des qu'on la reactivera).
         if self.soc_default_role and self.soc_default_role not in (
-            "analyst", "analyst_senior", "admin"
+            "analyst",
+            "analyst_senior",
+            "admin",
         ):
             raise ValueError(
                 "SOC_DEFAULT_ROLE invalide : attendu analyst, analyst_senior ou admin."
@@ -340,16 +341,14 @@ class Settings(BaseSettings):
             if not entry:
                 continue
             if "=" not in entry:
-                raise ValueError(
-                    "SOC_ROLE_KEYS invalide : format attendu 'role=cle,role=cle'."
-                )
+                raise ValueError("SOC_ROLE_KEYS invalide : format attendu 'role=cle,role=cle'.")
             role, key = (part.strip() for part in entry.split("=", 1))
             if role.lower() not in ("analyst", "analyst_senior", "admin") or not key:
-                raise ValueError(
-                    "SOC_ROLE_KEYS invalide : role inconnu ou cle vide."
-                )
-            if not self.auth_disabled and not allow_weak and (
-                len(key) < _SECRET_MIN_LENGTH or self._is_weak_secret(key)
+                raise ValueError("SOC_ROLE_KEYS invalide : role inconnu ou cle vide.")
+            if (
+                not self.auth_disabled
+                and not allow_weak
+                and (len(key) < _SECRET_MIN_LENGTH or self._is_weak_secret(key))
             ):
                 raise ValueError(
                     "Refus de demarrage : une cle de SOC_ROLE_KEYS est faible "
@@ -361,9 +360,7 @@ class Settings(BaseSettings):
         # short-circuit ci-dessous, afin qu'une instance production avec
         # AUTH_DISABLED=true ne puisse jamais demarrer.
         if is_production and self.auth_disabled:
-            raise ValueError(
-                "Refus de demarrage : AUTH_DISABLED=true est interdit en production."
-            )
+            raise ValueError("Refus de demarrage : AUTH_DISABLED=true est interdit en production.")
 
         # Si l'authentification est desactivee, on saute la verification
         # obligatoire des secrets (AUTH_DISABLED=true).

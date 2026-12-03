@@ -35,9 +35,7 @@ def upgrade() -> None:
     # de events (event_id, timestamp), on ne peut pas activer la compression
     # sans casser la contrainte de cle etrangere. On se limite donc a la
     # politique de retention uniquement.
-    op.execute(
-        "SELECT add_retention_policy('events', INTERVAL '90 days')"
-    )
+    op.execute("SELECT add_retention_policy('events', INTERVAL '90 days')")
 
 
 def downgrade() -> None:

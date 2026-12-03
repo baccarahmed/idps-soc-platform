@@ -1,4 +1,4 @@
-with open('/soc_platform/api/server.py', 'r') as f:
+with open('/soc_platform/api/server.py') as f:
     content = f.read()
 old = 'outcome = await block_fn_obj(fake_alert, None, {"ttl_seconds": ttl, "reason": reason})'
 new = 'outcome = await block_fn_obj(ip, ttl, reason)'

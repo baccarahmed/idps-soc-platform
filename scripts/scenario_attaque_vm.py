@@ -41,12 +41,60 @@ from typing import Any
 BANNER = "=" * 78
 JOURNAL_DIR = Path("/tmp/opencode")
 
-PORTS = [1, 5, 7, 13, 20, 21, 22, 23, 25, 53, 67, 68, 69, 80, 110, 123, 135,
-         139, 143, 161, 389, 443, 445, 514, 587, 631, 993, 995, 1080, 1433,
-         1521, 2049, 3306, 3389, 5432, 5900, 6379, 8001, 8080, 8443, 8501, 9100]
+PORTS = [
+    1,
+    5,
+    7,
+    13,
+    20,
+    21,
+    22,
+    23,
+    25,
+    53,
+    67,
+    68,
+    69,
+    80,
+    110,
+    123,
+    135,
+    139,
+    143,
+    161,
+    389,
+    443,
+    445,
+    514,
+    587,
+    631,
+    993,
+    995,
+    1080,
+    1433,
+    1521,
+    2049,
+    3306,
+    3389,
+    5432,
+    5900,
+    6379,
+    8001,
+    8080,
+    8443,
+    8501,
+    9100,
+]
 
-HTTP_PROBES = ["/health", "/docs", "/events?limit=1", "/incidents?limit=1",
-               "/alerts?limit=1", "/metrics", "/threat/indicator"]
+HTTP_PROBES = [
+    "/health",
+    "/docs",
+    "/events?limit=1",
+    "/incidents?limit=1",
+    "/alerts?limit=1",
+    "/metrics",
+    "/threat/indicator",
+]
 
 # --- Phases web / hote (Option B : equivalents TP1 Suricata et TP2 Wazuh) ---
 # Les chemins et charges utiles sont volontairement benins : ils declenchent
@@ -63,9 +111,13 @@ WEBSHELL_PATH = "/var/www/html/uploads/shell.php"
 
 # --------------------------------------------------------------------------- utilitaires
 
+
 def log(action: str, **extra: Any) -> None:
-    print(f"[{datetime.now(UTC).strftime('%H:%M:%S')}] {action}"
-          + (f" | {json.dumps(extra, ensure_ascii=False)}" if extra else ""), flush=True)
+    print(
+        f"[{datetime.now(UTC).strftime('%H:%M:%S')}] {action}"
+        + (f" | {json.dumps(extra, ensure_ascii=False)}" if extra else ""),
+        flush=True,
+    )
 
 
 def iso(offset_seconds: float = 0.0) -> str:
@@ -76,7 +128,7 @@ def check_target(value: str, allow_public: bool) -> str:
     try:
         addr = ipaddress.ip_address(value)
     except ValueError as exc:
-        raise SystemExit(f"--target doit être une adresse IP : {exc}")
+        raise SystemExit(f"--target doit être une adresse IP : {exc}") from exc
     if not addr.is_private and not allow_public:
         raise SystemExit(
             "Refus : la cible n'est pas en RFC1918. "
@@ -113,9 +165,7 @@ def http_request(
     timeout: float = 3.0,
 ) -> int | str:
     """Emet une requête HTTP de test et retourne le statut (ou le nom d'erreur)."""
-    request = urllib.request.Request(
-        url, data=body, headers=headers or {}, method=method
-    )
+    request = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return response.status
@@ -152,13 +202,15 @@ def post_batch(
         api_key=getattr(args, "soc_key", None) or None,
     )
     log("  POST /events/batch", status=status, response=body[:200])
-    journal.append({
-        "phase": phase,
-        "action": "POST /events/batch",
-        "count": len(events),
-        "status": status,
-        "response": body[:200],
-    })
+    journal.append(
+        {
+            "phase": phase,
+            "action": "POST /events/batch",
+            "count": len(events),
+            "status": status,
+            "response": body[:200],
+        }
+    )
     return status, body
 
 
@@ -192,6 +244,7 @@ def dns_query(qname: str) -> bytes:
 
 
 # --------------------------------------------------------------------------- phases
+
 
 def phase_recon(args: argparse.Namespace, journal: list[dict]) -> None:
     log("phase reconnaissance — sonde API et ports")
@@ -233,7 +286,9 @@ def phase_bruteforce(args: argparse.Namespace, journal: list[dict], decoy: bool 
     source_ip = args.source_ip
     events = [
         make_event(
-            agent_id, "ssh_auth_failure", source_ip,
+            agent_id,
+            "ssh_auth_failure",
+            source_ip,
             offset=-30.0 + i * 2.5,
             severity="High",
             user_name="root",
@@ -267,7 +322,9 @@ def phase_dns_flood(args: argparse.Namespace, journal: list[dict]) -> None:
     count = min(args.count, 200)
     events = [
         make_event(
-            "agent-live-1", "dns_exfiltration", args.source_ip,
+            "agent-live-1",
+            "dns_exfiltration",
+            args.source_ip,
             offset=-59.0 + i * (59.0 / max(count - 1, 1)),
             severity="High",
             protocol="DNS",
@@ -290,20 +347,33 @@ def phase_beacon(args: argparse.Namespace, journal: list[dict]) -> None:
         if i < args.count - 1:
             factor = random.uniform(1 - args.jitter, 1 + args.jitter) if args.jitter else 1.0
             time.sleep(max(0.1, args.interval * factor))
-    intervals = [round(b - a, 2) for a, b in zip(timestamps, timestamps[1:])]
+    intervals = [round(b - a, 2) for a, b in zip(timestamps, timestamps[1:], strict=False)]
     mean = sum(intervals) / len(intervals) if intervals else 0.0
     variance = sum((iv - mean) ** 2 for iv in intervals) / len(intervals) if intervals else 0.0
-    cv = (variance ** 0.5) / mean if mean else 0.0
-    log("  periodicite", intervalles=intervals, cv=round(cv, 3),
-        attendu_detecte=bool(len(timestamps) >= 5 and cv <= 0.35))
-    journal.append({"phase": "beacon", "action": "tcp_beacon", "timestamps": timestamps,
-                    "intervals": intervals, "cv": round(cv, 3)})
+    cv = (variance**0.5) / mean if mean else 0.0
+    log(
+        "  periodicite",
+        intervalles=intervals,
+        cv=round(cv, 3),
+        attendu_detecte=bool(len(timestamps) >= 5 and cv <= 0.35),
+    )
+    journal.append(
+        {
+            "phase": "beacon",
+            "action": "tcp_beacon",
+            "timestamps": timestamps,
+            "intervals": intervals,
+            "cv": round(cv, 3),
+        }
+    )
 
 
 def phase_apt_chain(args: argparse.Namespace, journal: list[dict]) -> None:
     events = [
         make_event("agent-1", "port_scan", args.source_ip, -120, "Medium", dest_port=22),
-        make_event("agent-2", "syn_flood", args.source_ip, -60, "High", dest_port=80, protocol="TCP"),
+        make_event(
+            "agent-2", "syn_flood", args.source_ip, -60, "High", dest_port=80, protocol="TCP"
+        ),
         make_event("agent-3", "arp_spoofing", args.source_ip, 0, "Critical", protocol="ARP"),
     ]
     log("phase chaine APT — 3 agents, ordre impose")
@@ -321,20 +391,21 @@ def phase_nikto(args: argparse.Namespace, journal: list[dict]) -> None:
     probes = NIKTO_PROBES[: max(1, min(len(NIKTO_PROBES), args.count))]
     results: list[dict[str, Any]] = []
     for path in probes:
-        status = http_request(
-            "GET", _web_base(args) + path, headers={"User-Agent": user_agent}
-        )
+        status = http_request("GET", _web_base(args) + path, headers={"User-Agent": user_agent})
         log("  GET", path=path, status=status)
         results.append({"path": path, "status": status})
-    journal.append({"phase": "nikto", "action": "http_get", "user_agent": user_agent,
-                    "results": results})
+    journal.append(
+        {"phase": "nikto", "action": "http_get", "user_agent": user_agent, "results": results}
+    )
 
     # Injection volontaire : le capteur NIDS peut ne pas voir le trafic de la VM
     # attaquante (agents Docker rejouant un pcap). L'evenement garantit que la
     # regle `http_attack_tool` est testee de bout en bout.
     events = [
         make_event(
-            "agent-live-1", "http_attack_tool", args.source_ip,
+            "agent-live-1",
+            "http_attack_tool",
+            args.source_ip,
             offset=-30.0 + i * 5.0,
             severity="High",
             dest_port=args.http_port,
@@ -356,17 +427,18 @@ def phase_sqlmap(args: argparse.Namespace, journal: list[dict]) -> None:
     payloads = SQLMAP_PAYLOADS[: max(1, min(len(SQLMAP_PAYLOADS), args.count))]
     results: list[dict[str, Any]] = []
     for path in payloads:
-        status = http_request(
-            "GET", _web_base(args) + path, headers={"User-Agent": user_agent}
-        )
+        status = http_request("GET", _web_base(args) + path, headers={"User-Agent": user_agent})
         log("  GET", uri=path, status=status)
         results.append({"uri": path, "status": status})
-    journal.append({"phase": "sqlmap", "action": "http_get", "user_agent": user_agent,
-                    "results": results})
+    journal.append(
+        {"phase": "sqlmap", "action": "http_get", "user_agent": user_agent, "results": results}
+    )
 
     events = [
         make_event(
-            "agent-live-1", "sql_injection", args.source_ip,
+            "agent-live-1",
+            "sql_injection",
+            args.source_ip,
             offset=-25.0 + i * 5.0,
             severity="Critical",
             dest_port=args.http_port,
@@ -392,12 +464,23 @@ def phase_webshell(args: argparse.Namespace, journal: list[dict]) -> None:
         body=WEBSHELL_CONTENT,
     )
     log("  POST", path="/uploads/shell.php", status=status)
-    journal.append({"phase": "webshell", "action": "http_post", "path": "/uploads/shell.php",
-                    "status": status, "bytes": len(WEBSHELL_CONTENT)})
+    journal.append(
+        {
+            "phase": "webshell",
+            "action": "http_post",
+            "path": "/uploads/shell.php",
+            "status": status,
+            "bytes": len(WEBSHELL_CONTENT),
+        }
+    )
 
     events = [
         make_event(
-            args.hids_agent_id, "webshell_php", None, -15.0, "Critical",
+            args.hids_agent_id,
+            "webshell_php",
+            None,
+            -15.0,
+            "Critical",
             host=args.host,
             file_path=WEBSHELL_PATH,
             process_name="fim",
@@ -405,7 +488,11 @@ def phase_webshell(args: argparse.Namespace, journal: list[dict]) -> None:
             raw_message=f"created: {WEBSHELL_PATH} (marqueurs PHP dangereux)",
         ),
         make_event(
-            args.hids_agent_id, "file_integrity", None, -10.0, "High",
+            args.hids_agent_id,
+            "file_integrity",
+            None,
+            -10.0,
+            "High",
             host=args.host,
             file_path="/var/www/html/index.php",
             process_name="fim",
@@ -425,7 +512,11 @@ def phase_persist(args: argparse.Namespace, journal: list[dict]) -> None:
     log("phase persistance — useradd + sudoers", hote=args.host)
     events = [
         make_event(
-            args.hids_agent_id, "user_account_created", None, -20.0, "High",
+            args.hids_agent_id,
+            "user_account_created",
+            None,
+            -20.0,
+            "High",
             host=args.host,
             user_name="svc-backdoor",
             file_path="/etc/passwd",
@@ -434,7 +525,11 @@ def phase_persist(args: argparse.Namespace, journal: list[dict]) -> None:
             raw_message="new user: name=svc-backdoor, UID=0, GID=0, shell=/bin/bash",
         ),
         make_event(
-            args.hids_agent_id, "sudoers_tampering", None, -15.0, "Critical",
+            args.hids_agent_id,
+            "sudoers_tampering",
+            None,
+            -15.0,
+            "Critical",
             host=args.host,
             user_name="svc-backdoor",
             file_path="/etc/sudoers",
@@ -444,7 +539,11 @@ def phase_persist(args: argparse.Namespace, journal: list[dict]) -> None:
             raw_message="sudo: svc-backdoor : TTY=unknown ; PWD=/ ; USER=root ; COMMAND=/usr/sbin/visudo",
         ),
         make_event(
-            args.hids_agent_id, "file_integrity", None, -10.0, "High",
+            args.hids_agent_id,
+            "file_integrity",
+            None,
+            -10.0,
+            "High",
             host=args.host,
             file_path="/etc/ssh/sshd_config",
             process_name="fim",
@@ -459,22 +558,36 @@ def phase_hybrid(args: argparse.Namespace, journal: list[dict]) -> None:
     """Chaine NIDS -> HIDS : port_scan, echecs SSH puis succes (TP2)."""
     log("phase hybride — port_scan -> ssh_auth_failure -> ssh_auth_success")
     events = [
-        make_event("agent-1", "port_scan", args.source_ip, -90.0, "Medium",
-                   dest_port=22, protocol="TCP"),
+        make_event(
+            "agent-1", "port_scan", args.source_ip, -90.0, "Medium", dest_port=22, protocol="TCP"
+        ),
         *[
             make_event(
-                args.hids_agent_id, "ssh_auth_failure", args.source_ip,
-                offset=-60.0 + i * 4.0, severity="Low",
-                user_name="root", dest_port=22, protocol="ssh",
-                auth_result="failure", process_name="sshd",
+                args.hids_agent_id,
+                "ssh_auth_failure",
+                args.source_ip,
+                offset=-60.0 + i * 4.0,
+                severity="Low",
+                user_name="root",
+                dest_port=22,
+                protocol="ssh",
+                auth_result="failure",
+                process_name="sshd",
                 mitre_technique="T1110",
             )
             for i in range(4)
         ],
         make_event(
-            args.hids_agent_id, "ssh_auth_success", args.source_ip, -5.0, "Info",
-            user_name="root", dest_port=22, protocol="ssh",
-            auth_result="success", process_name="sshd",
+            args.hids_agent_id,
+            "ssh_auth_success",
+            args.source_ip,
+            -5.0,
+            "Info",
+            user_name="root",
+            dest_port=22,
+            protocol="ssh",
+            auth_result="success",
+            process_name="sshd",
             mitre_technique="T1078",
         ),
     ]
@@ -483,41 +596,84 @@ def phase_hybrid(args: argparse.Namespace, journal: list[dict]) -> None:
 
 # --------------------------------------------------------------------------- CLI
 
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Générateur de trafic de laboratoire pour IDPS/SOC (test autorisé)."
     )
     parser.add_argument("--target", required=True, help="IP de la VM SOC/capteur (RFC1918)")
-    parser.add_argument("--source-ip", default="192.168.1.77",
-                        help="IP source à attribuer aux événements injectés (votre VM)")
+    parser.add_argument(
+        "--source-ip",
+        default="192.168.1.77",
+        help="IP source à attribuer aux événements injectés (votre VM)",
+    )
     parser.add_argument("--soc-url", default="http://192.168.1.21:8001", help="URL de l'API SOC")
-    parser.add_argument("--soc-key", default=os.environ.get("SOC_API_KEY", ""),
-                        help="clé API SOC (défaut : variable SOC_API_KEY)")
-    parser.add_argument("--http-port", type=int, default=80,
-                        help="port HTTP de la cible pour les phases web (≤65535)")
+    parser.add_argument(
+        "--soc-key",
+        default=os.environ.get("SOC_API_KEY", ""),
+        help="clé API SOC (défaut : variable SOC_API_KEY)",
+    )
+    parser.add_argument(
+        "--http-port",
+        type=int,
+        default=80,
+        help="port HTTP de la cible pour les phases web (≤65535)",
+    )
     parser.add_argument("--host", default="web-01", help="nom d'hôte des événements HIDS")
-    parser.add_argument("--hids-agent-id", default="hids-1",
-                        help="agent_id utilisé pour les événements HIDS")
-    parser.add_argument("--phase", default="all",
-                        choices=["recon", "scan", "bruteforce", "dns", "dns-flood",
-                                 "beacon", "apt-chain", "nikto", "sqlmap", "webshell",
-                                 "persist", "hybrid", "false-flag", "all"])
-    parser.add_argument("--agent-id", default="agent-1", help="agent_id utilisé pour le faux drapeau")
+    parser.add_argument(
+        "--hids-agent-id", default="hids-1", help="agent_id utilisé pour les événements HIDS"
+    )
+    parser.add_argument(
+        "--phase",
+        default="all",
+        choices=[
+            "recon",
+            "scan",
+            "bruteforce",
+            "dns",
+            "dns-flood",
+            "beacon",
+            "apt-chain",
+            "nikto",
+            "sqlmap",
+            "webshell",
+            "persist",
+            "hybrid",
+            "false-flag",
+            "all",
+        ],
+    )
+    parser.add_argument(
+        "--agent-id", default="agent-1", help="agent_id utilisé pour le faux drapeau"
+    )
     parser.add_argument("--max-ports", type=int, default=12)
     parser.add_argument("--pps", type=int, default=20, help="paquets/seconde (≤100)")
     parser.add_argument("--count", type=int, default=110, help="nb événements DNS (≤200)")
     parser.add_argument("--interval", type=float, default=10.0, help="intervalle beacon (s)")
-    parser.add_argument("--jitter", type=float, default=0.0,
-                        help="jitter relatif du beacon (0 = strict, 0.8 = évasion)")
-    parser.add_argument("--query", default="aGVsbG8td29ybGQtdGVzdC1kbnMtdHVubmVsaW5nLXNhbXBsZQ.evil.example")
+    parser.add_argument(
+        "--jitter",
+        type=float,
+        default=0.0,
+        help="jitter relatif du beacon (0 = strict, 0.8 = évasion)",
+    )
+    parser.add_argument(
+        "--query", default="aGVsbG8td29ybGQtdGVzdC1kbnMtdHVubmVsaW5nLXNhbXBsZQ.evil.example"
+    )
     parser.add_argument("--dry-run", action="store_true", help="affiche sans rien émettre (défaut)")
     parser.add_argument("--apply", action="store_true", help="émet réellement le trafic")
-    parser.add_argument("--confirm-lab", action="store_true",
-                        help="confirme que l'infrastructure vous appartient (obligatoire)")
-    parser.add_argument("--confirm-impact", action="store_true",
-                        help="obligatoire pour la phase false-flag")
-    parser.add_argument("--lab-public-authorized", action="store_true",
-                        help="autorise une cible hors RFC1918 (à éviter)")
+    parser.add_argument(
+        "--confirm-lab",
+        action="store_true",
+        help="confirme que l'infrastructure vous appartient (obligatoire)",
+    )
+    parser.add_argument(
+        "--confirm-impact", action="store_true", help="obligatoire pour la phase false-flag"
+    )
+    parser.add_argument(
+        "--lab-public-authorized",
+        action="store_true",
+        help="autorise une cible hors RFC1918 (à éviter)",
+    )
     return parser
 
 
@@ -530,7 +686,9 @@ def main() -> int:
     args.http_port = min(max(args.http_port, 1), 65535)
 
     if not args.confirm_lab:
-        raise SystemExit("Refus : ajoutez --confirm-lab pour confirmer un test sur votre propre labo.")
+        raise SystemExit(
+            "Refus : ajoutez --confirm-lab pour confirmer un test sur votre propre labo."
+        )
     if not args.apply:
         args.dry_run = True
 
@@ -543,11 +701,17 @@ def main() -> int:
     if args.phase == "false-flag" and not args.confirm_impact:
         raise SystemExit("Refus : la phase false-flag exige --confirm-impact (risque de blocage).")
 
-    journal: list[dict[str, Any]] = [{
-        "phase": "meta", "started_at": iso(), "target": args.target,
-        "source_ip": args.source_ip, "soc_url": args.soc_url,
-        "phase_requested": args.phase, "mode": "apply" if args.apply else "dry-run",
-    }]
+    journal: list[dict[str, Any]] = [
+        {
+            "phase": "meta",
+            "started_at": iso(),
+            "target": args.target,
+            "source_ip": args.source_ip,
+            "soc_url": args.soc_url,
+            "phase_requested": args.phase,
+            "mode": "apply" if args.apply else "dry-run",
+        }
+    ]
 
     if args.phase in ("recon", "all"):
         if args.apply:
@@ -623,7 +787,9 @@ def main() -> int:
         if args.apply:
             phase_beacon(args, journal)
         else:
-            log(f"DRY-RUN : {args.count} connexions, intervalle {args.interval}s, jitter {args.jitter}")
+            log(
+                f"DRY-RUN : {args.count} connexions, intervalle {args.interval}s, jitter {args.jitter}"
+            )
             journal.append({"phase": "beacon", "action": "dry-run"})
 
     if args.phase == "apt-chain":

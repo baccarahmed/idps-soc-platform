@@ -48,7 +48,7 @@ def validate_webhook_url(url: object, settings: Settings | None = None) -> str:
         raise WebhookValidationError("Identifiants interdits dans l'URL de webhook")
     host = parsed.hostname
     try:
-        parsed.port  # declenche ValueError pour un port hors plage
+        _ = parsed.port  # déclenche ValueError pour un port hors plage
     except ValueError as exc:
         raise WebhookValidationError("Port de webhook invalide") from exc
 
@@ -69,8 +69,7 @@ def validate_webhook_url(url: object, settings: Settings | None = None) -> str:
         or address.is_reserved
     ):
         dev_loopback = (
-            address.is_loopback
-            and getattr(settings, "app_env", "development") != "production"
+            address.is_loopback and getattr(settings, "app_env", "development") != "production"
         )
         if not (is_allowed or dev_loopback):
             raise WebhookValidationError("Hote de webhook non autorise")

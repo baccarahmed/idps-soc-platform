@@ -107,18 +107,10 @@ def extract_dns_fields(item: dict) -> dict[str, str | int | list[str] | None]:
 def extract_http_fields(item: dict) -> dict[str, str]:
     """Extrait les champs HTTP d'une alerte (detections Nikto/sqlmap/SQLi)."""
     http_keys = ("http_method", "http_uri", "http_user_agent")
-    return {
-        key: str(item[key])
-        for key in http_keys
-        if key in item and item[key] is not None
-    }
+    return {key: str(item[key]) for key in http_keys if key in item and item[key] is not None}
 
 
 def extract_host_fields(item: dict) -> dict[str, str]:
     """Extrait les champs hote d'un evenement HIDS (FIM, auth.log, processus)."""
     host_keys = ("file_path", "auth_result", "process_name")
-    return {
-        key: str(item[key])
-        for key in host_keys
-        if key in item and item[key] is not None
-    }
+    return {key: str(item[key]) for key in host_keys if key in item and item[key] is not None}

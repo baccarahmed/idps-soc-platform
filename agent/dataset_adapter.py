@@ -14,16 +14,22 @@ Dépendances : pandas / numpy, déjà utilisées par l'agent.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 import numpy as np
 import pandas as pd
 
 # Colonnes caractéristiques d'UNSW-NB15 : leur présence identifie le format.
 UNSW_SIGNATURE_COLUMNS: tuple[str, ...] = (
-    "dur", "proto", "sbytes", "dbytes", "spkts", "rate", "ct_dst_sport_ltm",
+    "dur",
+    "proto",
+    "sbytes",
+    "dbytes",
+    "spkts",
+    "rate",
+    "ct_dst_sport_ltm",
 )
 
 # Correspondance feature SOC -> colonne UNSW-NB15 (None = feature calculée).
@@ -31,27 +37,35 @@ UNSW_FEATURE_MAP: dict[str, str | None] = {
     "packet_rate": "rate",
     "unique_ports": "ct_dst_sport_ltm",
     "syn_count": "synack",
-    "udp_count": None,               # 1 si proto == udp
-    "packet_size_avg": None,         # (sbytes + dbytes) / (spkts + dpkts)
+    "udp_count": None,  # 1 si proto == udp
+    "packet_size_avg": None,  # (sbytes + dbytes) / (spkts + dpkts)
     "unique_dst_ips": "ct_dst_ltm",
     "connection_duration": "dur",
-    "tcp_flags_variety": None,       # synack + ackdat
+    "tcp_flags_variety": None,  # synack + ackdat
     "payload_size_avg": "smean",
-    "bytes_in_out_ratio": None,      # sbytes / max(dbytes, 1)
+    "bytes_in_out_ratio": None,  # sbytes / max(dbytes, 1)
     "unique_dst_ports_per_conn": "ct_dst_sport_ltm",
-    "icmp_count": None,              # 1 si proto == icmp
+    "icmp_count": None,  # 1 si proto == icmp
     "src_port_variety": "ct_src_dport_ltm",
     "time_between_packets": "sinpkt",  # intervalle moyen source -> destination
-    "hour_of_day": None,             # absent du dataset : valeur neutre (12 h)
+    "hour_of_day": None,  # absent du dataset : valeur neutre (12 h)
 }
 
 # Liste des features couvertes par le mapping UNSW-NB15 (contrôle de synchro).
 ENSEMBLE_FEATURES_FROM_UNSW: tuple[str, ...] = tuple(UNSW_FEATURE_MAP.keys())
 
 # Libellés considérés comme du trafic légitime.
-BENIGN_LABELS: frozenset[str] = frozenset({
-    "0", "0.0", "normal", "benign", "non-attaque", "non attaque", "none",
-})
+BENIGN_LABELS: frozenset[str] = frozenset(
+    {
+        "0",
+        "0.0",
+        "normal",
+        "benign",
+        "non-attaque",
+        "non attaque",
+        "none",
+    }
+)
 
 # Valeur neutre pour ``hour_of_day`` : UNSW-NB15 ne porte pas d'horodatage.
 NEUTRAL_HOUR = 12.0
@@ -105,7 +119,11 @@ def _encode_label(series: pd.Series) -> pd.Series:
 
 def _add_unsw_derived(df: pd.DataFrame) -> pd.DataFrame:
     """Calcule les features UNSW-NB15 absentes du CSV brut."""
-    proto = df["proto"].astype(str).str.strip().str.lower() if "proto" in df.columns else pd.Series("", index=df.index)
+    proto = (
+        df["proto"].astype(str).str.strip().str.lower()
+        if "proto" in df.columns
+        else pd.Series("", index=df.index)
+    )
 
     df["_udp_count"] = (proto == "udp").astype(float)
     df["_icmp_count"] = (proto == "icmp").astype(float)
@@ -148,7 +166,9 @@ def _find_label_column(df: pd.DataFrame, label_column: str) -> str:
     )
 
 
-def _stratified_sample(df: pd.DataFrame, label: str, max_rows: int, random_state: int) -> pd.DataFrame:
+def _stratified_sample(
+    df: pd.DataFrame, label: str, max_rows: int, random_state: int
+) -> pd.DataFrame:
     """Réduit un gros dataset en conservant la proportion des deux classes."""
     if max_rows <= 0 or len(df) <= max_rows:
         return df

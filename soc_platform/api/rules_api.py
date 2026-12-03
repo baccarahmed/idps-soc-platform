@@ -7,28 +7,22 @@ un rechargement à chaud du moteur de corrélation (multi-instance compatible).
 
 from __future__ import annotations
 
-import hmac
-import json
 import logging
 import re
 from pathlib import Path
-from typing import Any
 
 import yaml
-from fastapi import APIRouter, HTTPException, Request, Security, status, Depends
-from fastapi.security import APIKeyHeader
+from fastapi import APIRouter, Depends, HTTPException, Security, status
 from pydantic import ValidationError
 
 from soc_platform.api.security import (
     WRITE_ROLES,
-    api_key_header,
-    get_user_role,
     require_role,
     verify_api_key,
     verify_csrf,
 )
-from soc_platform.config.models import Rule
 from soc_platform.config.loader import load_rules
+from soc_platform.config.models import Rule
 
 router = APIRouter(prefix="/rules", tags=["regles de correlation"])
 logger = logging.getLogger(__name__)
@@ -141,7 +135,9 @@ async def update_rule(
     # Persister sur disque (YAML).
     rule_file = _safe_rule_path(rule_id)
     if not rule_file.exists():
-        raise HTTPException(status_code=404, detail=f"Fichier de regle '{rule_file.name}' introuvable")
+        raise HTTPException(
+            status_code=404, detail=f"Fichier de regle '{rule_file.name}' introuvable"
+        )
     rule_file.write_text(
         yaml.dump(updated.model_dump(exclude_none=False), sort_keys=False, allow_unicode=True),
         encoding="utf-8",
@@ -150,11 +146,13 @@ async def update_rule(
     # Rechargement a chaud du moteur de correlation (multi-instance compatible).
     try:
         from soc_platform.api.server import reload_correlation_engine
+
         await reload_correlation_engine()
     except Exception as reload_exc:
         # Le fichier YAML est deja ecrit ; le rechargement a chaud est optionnel
         # en cours d'execution. On logge mais on ne fait pas echouer la requete.
         import logging as _logging
+
         _logging.getLogger("soc.api.rules").warning(
             f"Rechargement a chaud echoue (ignore): {reload_exc}"
         )
@@ -179,7 +177,9 @@ async def delete_rule(
 
     rule_file = _safe_rule_path(rule_id)
     if not rule_file.exists():
-        raise HTTPException(status_code=404, detail=f"Fichier de regle '{rule_file.name}' introuvable")
+        raise HTTPException(
+            status_code=404, detail=f"Fichier de regle '{rule_file.name}' introuvable"
+        )
     rule_file.unlink()
 
     from soc_platform.api.server import reload_correlation_engine

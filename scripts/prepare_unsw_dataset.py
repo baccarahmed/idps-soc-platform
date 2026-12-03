@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Préparation du dataset UNSW-NB15 pour l'entraînement ML de l'agent IDPS.
 
 La conversion est désormais assurée par ``agent.dataset_adapter``, la même
@@ -22,8 +21,6 @@ import argparse
 import sys
 from pathlib import Path
 
-import pandas as pd
-
 # Permettre l'exécution directe depuis la racine du dépôt.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -44,8 +41,10 @@ def prepare(
 ) -> dict:
     """Lit un CSV UNSW-NB15 brut et écrit un CSV SOC prêt à l'entraînement."""
     if not binary:
-        print("[!] L'encodage binaire est obligatoire (0=normal, 1=attaque) : "
-              "l'option --no-binary-label est ignorée.")
+        print(
+            "[!] L'encodage binaire est obligatoire (0=normal, 1=attaque) : "
+            "l'option --no-binary-label est ignorée."
+        )
 
     features = list(MLModel.DEFAULT_FEATURES) if narrow_features else list(ENSEMBLE_FEATURES)
     prepared = load_dataset(
@@ -99,7 +98,10 @@ def main() -> None:
         help="Produit les 11 features de MLModel au lieu des 15 de MLEnsemble.",
     )
     parser.add_argument(
-        "--max-rows", type=int, default=None, help="Nombre max de lignes (échantillonnage stratifié)."
+        "--max-rows",
+        type=int,
+        default=None,
+        help="Nombre max de lignes (échantillonnage stratifié).",
     )
     parser.add_argument("--no-shuffle", action="store_true", help="Désactive le mélange.")
     parser.add_argument("--random-state", type=int, default=42, help="Graine aléatoire.")

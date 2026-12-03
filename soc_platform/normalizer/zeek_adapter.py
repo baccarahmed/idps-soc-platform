@@ -23,14 +23,36 @@ from soc_platform.normalizer.schema import NormalizedEvent
 
 # Colonnes Zeek conn.log (subset utilise).
 CONN_FIELDS = [
-    "ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p",
-    "proto", "service", "duration", "orig_bytes", "resp_bytes", "conn_state",
+    "ts",
+    "uid",
+    "id.orig_h",
+    "id.orig_p",
+    "id.resp_h",
+    "id.resp_p",
+    "proto",
+    "service",
+    "duration",
+    "orig_bytes",
+    "resp_bytes",
+    "conn_state",
 ]
 
 # Colonnes Zeek dns.log (subset utilise).
 DNS_FIELDS = [
-    "ts", "uid", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p",
-    "proto", "query", "qtype", "qtype_name", "rcode", "rcode_name", "answers", "TTL",
+    "ts",
+    "uid",
+    "id.orig_h",
+    "id.orig_p",
+    "id.resp_h",
+    "id.resp_p",
+    "proto",
+    "query",
+    "qtype",
+    "qtype_name",
+    "rcode",
+    "rcode_name",
+    "answers",
+    "TTL",
 ]
 
 
@@ -195,11 +217,9 @@ def from_zeek_dns(raw: dict[str, Any], agent_id: str = "zeek-probe") -> Normaliz
     # possible reconnaissance DNS.
     event_type = "dns_query"
     severity = SeverityLevel.INFO
-    is_suspicious = False
     if len(query) > 50 or qtype_name == "TXT":
         event_type = "dns_tunneling"
         severity = SeverityLevel.MEDIUM
-        is_suspicious = True
     elif rcode_name == "NXDOMAIN":
         event_type = "dns_query"
         severity = SeverityLevel.LOW

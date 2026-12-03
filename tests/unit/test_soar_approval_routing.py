@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
-from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
+from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
@@ -117,18 +116,17 @@ def test_approve_calls_the_sensor_and_uses_remaining_ttl() -> None:
         )
     )
     with TestClient(app) as client:
-        response = client.post(
-            "/block/1/approve", headers={"X-API-Key": settings.soc_api_key}
-        )
+        response = client.post("/block/1/approve", headers={"X-API-Key": settings.soc_api_key})
         assert response.status_code == 200
         assert response.json()["applied_to_agent"] is True
         assert response.json()["agent_id"] == "agent-1"
         assert agent.calls and agent.calls[0][0] == "198.51.100.66"
         assert 0 < agent.calls[0][1] <= 3600
         # Une seconde approbation est refusee (statut plus 'pending').
-        assert client.post(
-            "/block/1/approve", headers={"X-API-Key": settings.soc_api_key}
-        ).status_code == 409
+        assert (
+            client.post("/block/1/approve", headers={"X-API-Key": settings.soc_api_key}).status_code
+            == 409
+        )
 
 
 def test_non_blockable_source_ip_is_rejected_by_soar() -> None:

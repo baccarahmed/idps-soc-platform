@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 
 from agent.ml_model import (
-    MLModel,
     _LEGACY_VERIFICATION_KEY,
+    MLModel,
     compute_file_hmac,
     verify_file_hmac,
 )

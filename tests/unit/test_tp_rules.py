@@ -98,7 +98,11 @@ def test_every_rule_points_to_an_existing_playbook():
 def test_new_playbooks_are_loaded_and_approval_gated_where_destructive():
     playbooks = _playbooks()
     assert NEW_PLAYBOOKS <= set(playbooks)
-    for playbook_id in ("contain_webshell", "contain_account_creation", "contain_sudoers_tampering"):
+    for playbook_id in (
+        "contain_webshell",
+        "contain_account_creation",
+        "contain_sudoers_tampering",
+    ):
         assert playbooks[playbook_id].requires_approval is True
     for playbook_id in ("block_http_attack", "block_sql_injection", "block_hybrid_chain"):
         assert playbooks[playbook_id].requires_approval is False

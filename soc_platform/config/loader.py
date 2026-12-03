@@ -40,7 +40,9 @@ def _load_documents(path: Path) -> list[dict]:
         return raw
     if isinstance(raw, dict):
         return [raw]
-    raise ConfigError(f"{path.name} : structure attendue (mapping ou liste), recu {type(raw).__name__}")
+    raise ConfigError(
+        f"{path.name} : structure attendue (mapping ou liste), recu {type(raw).__name__}"
+    )
 
 
 def load_rules(directory: Path) -> list[Rule]:

@@ -7,7 +7,6 @@ est significativement inférieure au modèle courant (protection anti-empoisonne
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -65,7 +64,6 @@ def _setup_trained_model(tmp_path) -> MLModel:
 
 def _insert_training_samples(db, n_samples: int, label_pattern: str = "alternating") -> None:
     """Insère des échantillons d'entraînement dans ml_training_data."""
-    import json
 
     rng = np.random.RandomState(123)
     for i in range(n_samples):

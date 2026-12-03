@@ -23,7 +23,6 @@ import hmac
 import json
 import logging
 import os
-import socketserver
 import ssl
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -66,18 +65,27 @@ def _ensure_self_signed_cert() -> tuple[str, str]:
         try:
             subprocess.run(
                 [
-                    "openssl", "req", "-x509", "-newkey", "rsa:2048",
-                    "-keyout", str(_KEY_FILE), "-out", str(_CERT_FILE),
-                    "-days", "365", "-nodes",
-                    "-subj", "/CN=localhost/O=IDPS-SOC/C=FR",
+                    "openssl",
+                    "req",
+                    "-x509",
+                    "-newkey",
+                    "rsa:2048",
+                    "-keyout",
+                    str(_KEY_FILE),
+                    "-out",
+                    str(_CERT_FILE),
+                    "-days",
+                    "365",
+                    "-nodes",
+                    "-subj",
+                    "/CN=localhost/O=IDPS-SOC/C=FR",
                 ],
                 check=True,
                 capture_output=True,
             )
         except (subprocess.CalledProcessError, FileNotFoundError) as exc:
             logger.critical(
-                "Impossible de generer un certificat TLS auto-signe "
-                "(openssl requis) : %s", exc
+                "Impossible de generer un certificat TLS auto-signe " "(openssl requis) : %s", exc
             )
             raise
     return str(_CERT_FILE), str(_KEY_FILE)
@@ -208,8 +216,12 @@ class _BlockHandler(BaseHTTPRequestHandler):
 
 
 def make_server(
-    host: str, port: int, blocker: Blocker, api_key: str = "",
-    cert_file: str | None = None, key_file: str | None = None,
+    host: str,
+    port: int,
+    blocker: Blocker,
+    api_key: str = "",
+    cert_file: str | None = None,
+    key_file: str | None = None,
 ) -> ThreadingHTTPSServer:
     """Construit le serveur HTTPS de blocage (injectable pour les tests).
 
@@ -236,9 +248,7 @@ def serve(host: str, port: int, blocker: Blocker, api_key: str = "") -> None:
     (segment de management isolé), jamais sur le segment de capture du trafic.
     """
     server = make_server(host, port, blocker, api_key)
-    logger.info(
-        "API de blocage IDPS (HTTPS) a l'ecoute sur %s:%s (TLS actif)", host, port
-    )
+    logger.info("API de blocage IDPS (HTTPS) a l'ecoute sur %s:%s (TLS actif)", host, port)
     server.serve_forever()
 
 

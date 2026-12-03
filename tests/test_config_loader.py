@@ -40,7 +40,11 @@ def test_playbooks_load_valid():
     assert block.trigger == "auto"
     assert block.requires_approval is False
     assert [step.action for step in block.steps] == [
-        "block_ip", "set_status", "set_status", "set_status", "notify"
+        "block_ip",
+        "set_status",
+        "set_status",
+        "set_status",
+        "notify",
     ]
 
 

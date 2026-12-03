@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from collections import defaultdict
 from threading import Lock
-from typing import Any
 
 
 class MetricSample:
@@ -111,9 +110,7 @@ def render_prometheus() -> str:
             metric_type = "gauge" if sample.name in GAUGE_NAMES else "counter"
             lines.append(f"# TYPE {sample.name} {metric_type}")
             seen_help.add(sample.name)
-        labels = ",".join(
-            f'{k}="{_escape_label(v)}"' for k, v in sorted(sample.labels.items())
-        )
+        labels = ",".join(f'{k}="{_escape_label(v)}"' for k, v in sorted(sample.labels.items()))
         suffix = f"{{{labels}}}" if labels else ""
         lines.append(f"{sample.name}{suffix} {sample.value}")
     if not lines:

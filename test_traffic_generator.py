@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 test_traffic_generator.py
 Génère du trafic d'attaque vers votre propre PC pour tester la détection IDPS.
@@ -23,14 +22,13 @@ Variables d'environnement :
 from __future__ import annotations
 
 import argparse
-import sys
 import time
 from ipaddress import ip_address
 
-from scapy.all import IP, TCP, UDP, ICMP, conf, get_if_addr, get_if_list, send
-
+from scapy.all import ICMP, IP, TCP, UDP, conf, get_if_addr, send
 
 # --------------------------------------------------------------------------- helpers réseau
+
 
 def _local_ip() -> str:
     """Détecte l'IP locale de l'interface par défaut de Scapy."""
@@ -43,10 +41,9 @@ def _local_ip() -> str:
 def _gateway_ip() -> str:
     """Retourne l'IP de passerelle par défaut (Windows) ou 192.168.1.1 en fallback."""
     import subprocess
+
     try:
-        out = subprocess.check_output(
-            ["ipconfig"], text=True, stderr=subprocess.DEVNULL
-        )
+        out = subprocess.check_output(["ipconfig"], text=True, stderr=subprocess.DEVNULL)
         for line in out.splitlines():
             if "Passerelle par défaut" in line or "Default Gateway" in line:
                 parts = line.split(":")
@@ -83,9 +80,7 @@ def syn_flood(target: str, source_ip: str, count: int = 150, dport: int = 3389):
     """Simule un SYN Flood (détecté par votre règle syn_flood, seuil 100/5s)."""
     print(f"[*] SYN Flood : {count} paquets SYN vers {target}:{dport} (source {source_ip})")
     for i in range(count):
-        pkt = IP(src=source_ip, dst=target) / TCP(
-            sport=40000 + i, dport=dport, flags="S"
-        )
+        pkt = IP(src=source_ip, dst=target) / TCP(sport=40000 + i, dport=dport, flags="S")
         send(pkt, verbose=0)
     print(f"[+] {count} paquets SYN envoyés vers {target}.")
 
@@ -94,9 +89,7 @@ def udp_flood(target: str, source_ip: str, count: int = 600, dport: int = 1900):
     """Simule un UDP Flood (détecté par votre règle udp_flood, seuil 500/5s)."""
     print(f"[*] UDP Flood : {count} paquets UDP vers {target}:{dport} (source {source_ip})")
     for i in range(count):
-        pkt = IP(src=source_ip, dst=target) / UDP(
-            sport=40000 + i, dport=dport
-        )
+        pkt = IP(src=source_ip, dst=target) / UDP(sport=40000 + i, dport=dport)
         send(pkt, verbose=0)
     print(f"[+] {count} paquets UDP envoyés vers {target}.")
 
@@ -105,9 +98,7 @@ def port_scan(target: str, source_ip: str, ports: range = range(20, 35)):
     """Simule un scan de ports (détecté par votre règle port_scan, seuil 10/10s)."""
     print(f"[*] Port Scan : {len(ports)} ports vers {target} (source {source_ip})")
     for port in ports:
-        pkt = IP(src=source_ip, dst=target) / TCP(
-            sport=44444, dport=port, flags="S"
-        )
+        pkt = IP(src=source_ip, dst=target) / TCP(sport=44444, dport=port, flags="S")
         send(pkt, verbose=0)
     print(f"[+] Scan terminé ({len(ports)} ports).")
 
@@ -115,7 +106,7 @@ def port_scan(target: str, source_ip: str, ports: range = range(20, 35)):
 def icmp_flood(target: str, source_ip: str, count: int = 50):
     """Simule un Ping Flood (détecté par votre règle ICMP)."""
     print(f"[*] ICMP Flood : {count} paquets vers {target}")
-    for i in range(count):
+    for _ in range(count):
         pkt = IP(src=source_ip, dst=target) / ICMP()
         send(pkt, verbose=0)
     print(f"[+] {count} paquets ICMP envoyés.")

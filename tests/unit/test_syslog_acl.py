@@ -13,10 +13,7 @@ from __future__ import annotations
 
 import logging
 
-import pytest
-
 from soc_platform.collector.syslog import _is_trusted_host, _parse_trusted_hosts
-
 
 # --------------------------------------------------------------------------- _parse_trusted_hosts
 

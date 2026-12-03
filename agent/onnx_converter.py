@@ -7,6 +7,7 @@ a pickle/joblib sur les fichiers de deploiement (voir TODO dans ml_model.py).
 Les modeles sklearn restent serialises en .pkl pour l'entrainement interne,
 mais les fichiers de deploiement sont des .onnx verifies par HMAC.
 """
+
 from __future__ import annotations
 
 import logging
@@ -17,6 +18,7 @@ import numpy as np
 
 try:
     import onnxruntime as ort
+
     _ORT_AVAILABLE = True
 except ImportError:  # pragma: no cover — dependance optionnelle
     ort = None  # type: ignore[assignment]
@@ -24,6 +26,7 @@ except ImportError:  # pragma: no cover — dependance optionnelle
 
 try:
     from skl2onnx import to_onnx
+
     _SKL2ONNX_AVAILABLE = True
 except ImportError:  # pragma: no cover
     to_onnx = None  # type: ignore[assignment]
@@ -76,7 +79,8 @@ def convert_model_to_onnx(
         return data
     except Exception as exc:  # noqa: BLE001 — fail-open
         logger.warning(
-            "Conversion ONNX impossible : %s", exc,
+            "Conversion ONNX impossible : %s",
+            exc,
             extra={"kind": model_kind},
         )
         return None
@@ -155,7 +159,7 @@ def predict_proba(session: Any, features: list[float] | np.ndarray) -> np.ndarra
         return None
     try:
         prob_output = None
-        for out, meta in zip(outputs, session.get_outputs()):
+        for out, meta in zip(outputs, session.get_outputs(), strict=False):
             if "prob" in meta.name.lower():
                 prob_output = out
                 break
@@ -184,14 +188,14 @@ def predict_classification(
         return None
     try:
         label_output = outputs[0]
-        for out, meta in zip(outputs, session.get_outputs()):
+        for out, meta in zip(outputs, session.get_outputs(), strict=False):
             if "label" in meta.name.lower():
                 label_output = out
                 break
         prediction = int(np.asarray(label_output).ravel()[0])
 
         prob_output = None
-        for out, meta in zip(outputs, session.get_outputs()):
+        for out, meta in zip(outputs, session.get_outputs(), strict=False):
             if "prob" in meta.name.lower():
                 prob_output = out
                 break
@@ -221,7 +225,7 @@ def predict_score(session: Any, features: list[float] | np.ndarray) -> float | N
     try:
         # IsolationForest ONNX produit 'scores' (sortie brute) ; la classe
         # est dans outputs[0]. On retourne le score.
-        for out, meta in zip(outputs, session.get_outputs()):
+        for out, meta in zip(outputs, session.get_outputs(), strict=False):
             if "score" in meta.name.lower():
                 return float(np.asarray(out).ravel()[0])
         return float(np.asarray(outputs[0]).ravel()[0])

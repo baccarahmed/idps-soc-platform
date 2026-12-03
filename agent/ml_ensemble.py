@@ -20,7 +20,6 @@ import json
 import logging
 import math
 import os
-import pickle
 import time
 from pathlib import Path
 from typing import Any
@@ -28,13 +27,14 @@ from typing import Any
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import IsolationForest, RandomForestClassifier
 from sklearn.calibration import CalibratedClassifierCV
+from sklearn.ensemble import IsolationForest, RandomForestClassifier
 from sklearn.metrics import accuracy_score
 from sklearn.model_selection import cross_val_score, train_test_split
 
 try:
     import shap
+
     _SHAP_AVAILABLE = True
 except ImportError:  # pragma: no cover — shap est une dependance optionnelle
     shap = None  # type: ignore[assignment]
@@ -49,11 +49,20 @@ from agent.ml_model import (
 )
 from agent.onnx_converter import (
     convert_model_to_onnx,
+)
+from agent.onnx_converter import (
     is_available as onnx_is_available,
+)
+from agent.onnx_converter import (
     load_session as load_onnx_session,
+)
+from agent.onnx_converter import (
     predict_proba as predict_onnx_proba,
+)
+from agent.onnx_converter import (
     predict_score as predict_onnx_score,
 )
+
 
 class _KwargLogger:
     """Wrapper de logger acceptant des arguments nommes (logger standard compatible).
@@ -105,21 +114,21 @@ DEFAULT_ANOMALY_THRESHOLD = -0.5  # Score Isolation Forest (plus bas = plus anom
 
 # Features étendues (15 colonnes) pour une meilleure détection
 ENSEMBLE_FEATURES: list[str] = [
-    "packet_rate",           # paquets/seconde
-    "unique_ports",          # ports dst uniques
-    "syn_count",             # nb SYN dans la fenêtre
-    "udp_count",             # nb UDP dans la fenêtre
-    "packet_size_avg",       # taille moyenne paquets
-    "unique_dst_ips",        # IPs dst uniques
-    "connection_duration",   # durée connexion moyenne
-    "tcp_flags_variety",     # variété flags TCP
-    "payload_size_avg",      # taille payload moyenne
-    "bytes_in_out_ratio",    # ratio octets entrants/sortants
+    "packet_rate",  # paquets/seconde
+    "unique_ports",  # ports dst uniques
+    "syn_count",  # nb SYN dans la fenêtre
+    "udp_count",  # nb UDP dans la fenêtre
+    "packet_size_avg",  # taille moyenne paquets
+    "unique_dst_ips",  # IPs dst uniques
+    "connection_duration",  # durée connexion moyenne
+    "tcp_flags_variety",  # variété flags TCP
+    "payload_size_avg",  # taille payload moyenne
+    "bytes_in_out_ratio",  # ratio octets entrants/sortants
     "unique_dst_ports_per_conn",  # ports dst uniques par connexion
-    "icmp_count",            # nb ICMP dans la fenêtre (NOUVEAU)
-    "src_port_variety",      # variété ports src (NOUVEAU)
+    "icmp_count",  # nb ICMP dans la fenêtre (NOUVEAU)
+    "src_port_variety",  # variété ports src (NOUVEAU)
     "time_between_packets",  # intervalle moyen entre paquets (NOUVEAU)
-    "hour_of_day",           # heure de la journée (NOUVEAU, détection patterns horaires)
+    "hour_of_day",  # heure de la journée (NOUVEAU, détection patterns horaires)
 ]
 
 
@@ -186,13 +195,9 @@ class MLEnsemble:
                 ):
                     reference = read_reference_hmac(path + ".sha256", env_name)
                     if reference is None:
-                        raise ValueError(
-                            f"Empreinte HMAC absente pour {path} : chargement refuse."
-                        )
+                        raise ValueError(f"Empreinte HMAC absente pour {path} : chargement refuse.")
                     if not verify_file_hmac(path, reference):
-                        raise ValueError(
-                            f"Integrite du modele ONNX compromise : {path}"
-                        )
+                        raise ValueError(f"Integrite du modele ONNX compromise : {path}")
 
                 rf_session = load_onnx_session(rf_onnx)
                 iso_session = load_onnx_session(iso_onnx)
@@ -206,12 +211,8 @@ class MLEnsemble:
                         ENSEMBLE_FEATURES_HMAC_FILE, "ML_ENSEMBLE_FEATURES_HMAC"
                     )
                     if not verify_file_hmac(ENSEMBLE_FEATURES_FILE, feature_ref):
-                        raise ValueError(
-                            "Empreinte HMAC absente ou invalide pour les features."
-                        )
-                    with open(
-                        ENSEMBLE_FEATURES_FILE, "r", encoding="utf-8"
-                    ) as f:
+                        raise ValueError("Empreinte HMAC absente ou invalide pour les features.")
+                    with open(ENSEMBLE_FEATURES_FILE, encoding="utf-8") as f:
                         saved_features = json.load(f)
                     if saved_features:
                         self.features = saved_features
@@ -249,13 +250,9 @@ class MLEnsemble:
             model_file=ENSEMBLE_MODEL_FILE,
         )
         try:
-            reference = read_reference_hmac(
-                ENSEMBLE_MODEL_HMAC_FILE, "ML_ENSEMBLE_HMAC"
-            )
+            reference = read_reference_hmac(ENSEMBLE_MODEL_HMAC_FILE, "ML_ENSEMBLE_HMAC")
             if not verify_file_hmac(ENSEMBLE_MODEL_FILE, reference):
-                raise ValueError(
-                    "Signature HMAC absente ou invalide pour l'ensemble."
-                )
+                raise ValueError("Signature HMAC absente ou invalide pour l'ensemble.")
             with open(ENSEMBLE_MODEL_FILE, "rb") as f:
                 data = joblib.load(f)
             self.rf_model = data.get("rf_model")
@@ -265,7 +262,7 @@ class MLEnsemble:
             self.last_accuracy = data.get("last_accuracy", 0.0)
             self.training_history = data.get("training_history", [])
             if os.path.exists(ENSEMBLE_FEATURES_FILE):
-                with open(ENSEMBLE_FEATURES_FILE, "r", encoding="utf-8") as f:
+                with open(ENSEMBLE_FEATURES_FILE, encoding="utf-8") as f:
                     saved_features = json.load(f)
                 if saved_features:
                     self.features = saved_features
@@ -307,9 +304,7 @@ class MLEnsemble:
 
         with open(ENSEMBLE_FEATURES_FILE, "w", encoding="utf-8") as f:
             json.dump(self.features, f, ensure_ascii=False, indent=2)
-        write_reference_hmac(
-            ENSEMBLE_FEATURES_HMAC_FILE, ENSEMBLE_FEATURES_FILE
-        )
+        write_reference_hmac(ENSEMBLE_FEATURES_HMAC_FILE, ENSEMBLE_FEATURES_FILE)
 
         if onnx_is_available():
             X_sample = self._last_train_X_sample
@@ -331,12 +326,8 @@ class MLEnsemble:
                     output_path=ENSEMBLE_ISO_ONNX_FILE,
                 )
             if rf_data and iso_data:
-                write_reference_hmac(
-                    ENSEMBLE_RF_ONNX_FILE + ".sha256", ENSEMBLE_RF_ONNX_FILE
-                )
-                write_reference_hmac(
-                    ENSEMBLE_ISO_ONNX_FILE + ".sha256", ENSEMBLE_ISO_ONNX_FILE
-                )
+                write_reference_hmac(ENSEMBLE_RF_ONNX_FILE + ".sha256", ENSEMBLE_RF_ONNX_FILE)
+                write_reference_hmac(ENSEMBLE_ISO_ONNX_FILE + ".sha256", ENSEMBLE_ISO_ONNX_FILE)
                 self.rf_onnx_session = load_onnx_session(ENSEMBLE_RF_ONNX_FILE)
                 self.iso_onnx_session = load_onnx_session(ENSEMBLE_ISO_ONNX_FILE)
                 logger.info(
@@ -345,13 +336,9 @@ class MLEnsemble:
                     iso_model=ENSEMBLE_ISO_ONNX_FILE,
                 )
             else:
-                logger.warning(
-                    "Conversion ONNX incomplète : fallback .pkl pour l'ensemble."
-                )
+                logger.warning("Conversion ONNX incomplète : fallback .pkl pour l'ensemble.")
         else:
-            logger.warning(
-                "ONNX indisponible : sauvegarde d'ensemble .pkl seule (fallback)."
-            )
+            logger.warning("ONNX indisponible : sauvegarde d'ensemble .pkl seule (fallback).")
 
         logger.info(
             "Modèle d'ensemble ML sauvegardé.",
@@ -368,9 +355,7 @@ class MLEnsemble:
             FeatureDriftMonitor.save_reference(
                 feature_names=list(self.features),
                 X=X_train,
-                output_file=os.environ.get(
-                    "ML_DRIFT_REFERENCE_FILE", DEFAULT_REFERENCE_FILE
-                ),
+                output_file=os.environ.get("ML_DRIFT_REFERENCE_FILE", DEFAULT_REFERENCE_FILE),
                 model_info={
                     "model_version": "ensemble_rf_iso_v1",
                     "model_type": "RandomForest + IsolationForest",
@@ -387,9 +372,7 @@ class MLEnsemble:
             # Recharger la reference fraichement ecrite (nouveaux bins).
             self.drift_monitor = FeatureDriftMonitor(self.features)
         except Exception as exc:  # noqa: BLE001 — fail-open
-            logger.warning(
-                "Impossible de generer la reference de drift.", error=str(exc)
-            )
+            logger.warning("Impossible de generer la reference de drift.", error=str(exc))
 
     # ------------------------------------------------------------------ helper : RF entraîné
 
@@ -426,18 +409,12 @@ class MLEnsemble:
         on desactive les explications sans compromettre la detection ONNX.
         """
         if not _SHAP_AVAILABLE:
-            logger.warning(
-                "SHAP non installe : explications des alertes ML desactivees."
-            )
+            logger.warning("SHAP non installe : explications des alertes ML desactivees.")
             return
         if not os.path.exists(ENSEMBLE_MODEL_FILE):
-            logger.warning(
-                "Artefact sklearn absent : explications SHAP desactivees."
-            )
+            logger.warning("Artefact sklearn absent : explications SHAP desactivees.")
             return
-        reference = read_reference_hmac(
-            ENSEMBLE_MODEL_HMAC_FILE, "ML_ENSEMBLE_HMAC"
-        )
+        reference = read_reference_hmac(ENSEMBLE_MODEL_HMAC_FILE, "ML_ENSEMBLE_HMAC")
         if not verify_file_hmac(ENSEMBLE_MODEL_FILE, reference):
             logger.warning(
                 "Empreinte HMAC du modele sklearn absente ou invalide : "
@@ -452,9 +429,7 @@ class MLEnsemble:
             self.rf_calibrated = data.get("rf_calibrated")
             self._init_shap_explainer()
         except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "Chargement sklearn pour SHAP impossible.", error=str(exc)
-            )
+            logger.warning("Chargement sklearn pour SHAP impossible.", error=str(exc))
             self.rf_calibrated = None
             self.shap_explainer = None
 
@@ -488,16 +463,12 @@ class MLEnsemble:
                 n_features=len(self.features),
             )
         except Exception as exc:  # noqa: BLE001 — ne doit pas bloquer l'ensemble
-            logger.warning(
-                "Impossible d'initialiser l'explainer SHAP.", error=str(exc)
-            )
+            logger.warning("Impossible d'initialiser l'explainer SHAP.", error=str(exc))
             self.shap_explainer = None
 
     # ------------------------------------------------------------------ explications SHAP locales
 
-    def explain_with_shap(
-        self, features: list[int | float]
-    ) -> dict[str, float] | None:
+    def explain_with_shap(self, features: list[int | float]) -> dict[str, float] | None:
         """Retourne les contributions SHAP locales pour un échantillon.
 
         :param features: Valeurs des features (1D, longueur == len(self.features)).
@@ -519,23 +490,16 @@ class MLEnsemble:
                 values = shap_values
             values = np.array(values).ravel()
             contributions = {
-                feat: float(val)
-                for feat, val in zip(self.features, values)
+                feat: float(val) for feat, val in zip(self.features, values, strict=False)
             }
-            return dict(
-                sorted(contributions.items(), key=lambda kv: abs(kv[1]), reverse=True)
-            )
+            return dict(sorted(contributions.items(), key=lambda kv: abs(kv[1]), reverse=True))
         except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "Erreur calcul SHAP local.", error=str(exc)
-            )
+            logger.warning("Erreur calcul SHAP local.", error=str(exc))
             return None
 
     # ------------------------------------------------------------------ génération dataset simulé amélioré
 
-    def _generate_simulated_dataset(
-        self, n_samples: int = 2000
-    ) -> pd.DataFrame:
+    def _generate_simulated_dataset(self, n_samples: int = 2000) -> pd.DataFrame:
         """Génère un dataset simulé réaliste avec 15 features.
 
         Génère 3 classes :
@@ -632,9 +596,7 @@ class MLEnsemble:
           2. Isolation Forest (non supervisé) — détecte les anomalies sur
              uniquement les données normales
         """
-        logger.info(
-            "Génération du dataset simulé amélioré.", n_samples=n_samples
-        )
+        logger.info("Génération du dataset simulé amélioré.", n_samples=n_samples)
         df = self._generate_simulated_dataset(n_samples)
 
         X = df[self.features].values
@@ -653,13 +615,9 @@ class MLEnsemble:
         )
 
         # --- RandomForest supervisé (avec calibrage de probabilité)
-        rf_base = RandomForestClassifier(
-            n_estimators=200, max_depth=20, random_state=42, n_jobs=1
-        )
+        rf_base = RandomForestClassifier(n_estimators=200, max_depth=20, random_state=42, n_jobs=1)
         # Calibrage des probabilités avec CalibratedClassifierCV (Platt scaling)
-        self.rf_calibrated = CalibratedClassifierCV(
-            rf_base, method="isotonic", cv=3
-        )
+        self.rf_calibrated = CalibratedClassifierCV(rf_base, method="isotonic", cv=3)
         self.rf_calibrated.fit(X_train, y_train)
         self.rf_model = self.rf_calibrated  # Référence pour compatibilité
         self._last_train_X_sample = np.asarray(X_train, dtype=np.float32)[:1]
@@ -667,9 +625,7 @@ class MLEnsemble:
         # --- Isolation Forest non supervisé (entraîné sur normal uniquement)
         X_normal = X_train[y_train == 0]
         if len(X_normal) > 10:
-            self.iso_model = IsolationForest(
-                contamination=0.1, random_state=42, n_jobs=1
-            )
+            self.iso_model = IsolationForest(contamination=0.1, random_state=42, n_jobs=1)
             self.iso_model.fit(X_normal)
         else:
             self.iso_model = None
@@ -683,22 +639,23 @@ class MLEnsemble:
 
         # Précision par classe
         from sklearn.metrics import classification_report
-        report = classification_report(
-            y_test, y_pred, zero_division=0, output_dict=True
-        )
+
+        report = classification_report(y_test, y_pred, zero_division=0, output_dict=True)
         precision = report.get("weighted avg", {}).get("precision", 0.0)
         recall = report.get("weighted avg", {}).get("recall", 0.0)
         f1 = report.get("weighted avg", {}).get("f1-score", 0.0)
 
-        self.training_history.append({
-            "timestamp": time.time(),
-            "accuracy": float(accuracy),
-            "precision": float(precision),
-            "recall": float(recall),
-            "f1": float(f1),
-            "n_samples": n_samples,
-            "model_type": "ensemble_rf_iso",
-        })
+        self.training_history.append(
+            {
+                "timestamp": time.time(),
+                "accuracy": float(accuracy),
+                "precision": float(precision),
+                "recall": float(recall),
+                "f1": float(f1),
+                "n_samples": n_samples,
+                "model_type": "ensemble_rf_iso",
+            }
+        )
 
         logger.info(
             "Entraînement d'ensemble terminé.",
@@ -745,7 +702,6 @@ class MLEnsemble:
         ``max_rows`` limite le nombre de lignes (échantillonnage stratifié)
         pour garder l'entraînement réactif sur les datasets volumineux.
         """
-        from pathlib import Path
 
         from agent.dataset_adapter import load_dataset
 
@@ -791,12 +747,8 @@ class MLEnsemble:
         )
 
         # --- RandomForest supervisé (avec calibrage de probabilité)
-        rf_base = RandomForestClassifier(
-            n_estimators=200, max_depth=20, random_state=42, n_jobs=1
-        )
-        self.rf_calibrated = CalibratedClassifierCV(
-            rf_base, method="isotonic", cv=3
-        )
+        rf_base = RandomForestClassifier(n_estimators=200, max_depth=20, random_state=42, n_jobs=1)
+        self.rf_calibrated = CalibratedClassifierCV(rf_base, method="isotonic", cv=3)
         self.rf_calibrated.fit(X_train, y_train)
         self.rf_model = self.rf_calibrated
         self._last_train_X_sample = np.asarray(X_train, dtype=np.float32)[:1]
@@ -804,9 +756,7 @@ class MLEnsemble:
         # --- Isolation Forest non supervisé (entraîné sur normal uniquement)
         X_normal = X_train[y_train == 0]
         if len(X_normal) > 10:
-            self.iso_model = IsolationForest(
-                contamination=0.1, random_state=42, n_jobs=1
-            )
+            self.iso_model = IsolationForest(contamination=0.1, random_state=42, n_jobs=1)
             self.iso_model.fit(X_normal)
         else:
             self.iso_model = None
@@ -820,24 +770,25 @@ class MLEnsemble:
         self.last_accuracy = float(accuracy)
 
         from sklearn.metrics import classification_report
-        report = classification_report(
-            y_test, y_pred, zero_division=0, output_dict=True
-        )
+
+        report = classification_report(y_test, y_pred, zero_division=0, output_dict=True)
         precision = report.get("weighted avg", {}).get("precision", 0.0)
         recall = report.get("weighted avg", {}).get("recall", 0.0)
         f1 = report.get("weighted avg", {}).get("f1-score", 0.0)
 
-        self.training_history.append({
-            "timestamp": time.time(),
-            "accuracy": float(accuracy),
-            "precision": float(precision),
-            "recall": float(recall),
-            "f1": float(f1),
-            "n_samples": prepared.n_rows,
-            "model_type": "ensemble_rf_iso_csv",
-            "csv_path": str(path),
-            "dataset_format": prepared.source_format,
-        })
+        self.training_history.append(
+            {
+                "timestamp": time.time(),
+                "accuracy": float(accuracy),
+                "precision": float(precision),
+                "recall": float(recall),
+                "f1": float(f1),
+                "n_samples": prepared.n_rows,
+                "model_type": "ensemble_rf_iso_csv",
+                "csv_path": str(path),
+                "dataset_format": prepared.source_format,
+            }
+        )
 
         # Generer la reference de drift depuis le trafic NORMAL uniquement.
         self._save_drift_reference(X_normal, str(path))
@@ -878,9 +829,7 @@ class MLEnsemble:
         _, proba = self.predict_with_confidence(features)
         return 1 if proba >= self.confidence_threshold else 0
 
-    def predict_with_confidence(
-        self, features: list[int | float]
-    ) -> tuple[int, float]:
+    def predict_with_confidence(self, features: list[int | float]) -> tuple[int, float]:
         """
         Prédit avec un score de confiance calibré.
 
@@ -911,9 +860,7 @@ class MLEnsemble:
                 # Classes triees par skl2onnx : l'index 1 = "attaque".
                 rf_proba = float(probs[1])
             else:
-                logger.warning(
-                    "Probabilites ONNX indisponibles : RF neutre."
-                )
+                logger.warning("Probabilites ONNX indisponibles : RF neutre.")
         elif self.rf_calibrated is not None:
             try:
                 proba_array = self.rf_calibrated.predict_proba(data)[0]
@@ -925,9 +872,7 @@ class MLEnsemble:
                 else:
                     rf_proba = float(max(proba_array))
             except Exception as exc:  # noqa: BLE001
-                logger.warning(
-                    "Erreur prédiction RF.", error=str(exc)
-                )
+                logger.warning("Erreur prédiction RF.", error=str(exc))
 
         # --- Isolation Forest : score d'anomalie normalisé (ONNX prioritaire)
         iso_score = 0.0
@@ -935,26 +880,19 @@ class MLEnsemble:
         if getattr(self, "iso_onnx_session", None) is not None:
             raw_score = predict_onnx_score(self.iso_onnx_session, data)
             if raw_score is None:
-                logger.warning(
-                    "Score ONNX indisponible : Isolation Forest neutre."
-                )
+                logger.warning("Score ONNX indisponible : Isolation Forest neutre.")
         elif self.iso_model is not None:
             try:
                 # decision_function : plus bas = plus anomal
                 raw_score = float(self.iso_model.decision_function(data)[0])
             except Exception as exc:  # noqa: BLE001
-                logger.warning(
-                    "Erreur prédiction Isolation Forest.", error=str(exc)
-                )
+                logger.warning("Erreur prédiction Isolation Forest.", error=str(exc))
         if raw_score is not None:
             # Normalisation sigmoïde : score proche de 1 = très anomal
             iso_score = 1.0 / (1.0 + math.exp(raw_score * 3))
 
         # --- Combinaison pondérée
-        confidence = (
-            self.rf_weight * rf_proba
-            + self.iso_weight * iso_score
-        )
+        confidence = self.rf_weight * rf_proba + self.iso_weight * iso_score
         confidence = max(0.0, min(1.0, confidence))
 
         prediction = 1 if confidence >= self.confidence_threshold else 0
@@ -987,7 +925,7 @@ class MLEnsemble:
             importances = base_estimator.feature_importances_
             return {
                 feature: float(imp)
-                for feature, imp in zip(self.features, importances)
+                for feature, imp in zip(self.features, importances, strict=False)
             }
         except Exception:  # noqa: BLE001
             return {}
@@ -1066,29 +1004,21 @@ class MLEnsemble:
             )
 
         # Nouvel ensemble candidat
-        rf_base = RandomForestClassifier(
-            n_estimators=200, max_depth=20, random_state=42, n_jobs=1
-        )
-        candidate_rf = CalibratedClassifierCV(
-            rf_base, method="isotonic", cv=3
-        )
+        rf_base = RandomForestClassifier(n_estimators=200, max_depth=20, random_state=42, n_jobs=1)
+        candidate_rf = CalibratedClassifierCV(rf_base, method="isotonic", cv=3)
         candidate_rf.fit(X_train, y_train)
 
         X_normal = X_train[y_train == 0]
         candidate_iso = None
         if len(X_normal) > 10:
-            candidate_iso = IsolationForest(
-                contamination=0.1, random_state=42, n_jobs=1
-            )
+            candidate_iso = IsolationForest(contamination=0.1, random_state=42, n_jobs=1)
             candidate_iso.fit(X_normal)
 
         y_pred = candidate_rf.predict(X_test)
         test_accuracy = float(accuracy_score(y_test, y_pred))
 
         try:
-            cv_scores = cross_val_score(
-                candidate_rf, X_train, y_train, cv=3, n_jobs=1
-            )
+            cv_scores = cross_val_score(candidate_rf, X_train, y_train, cv=3, n_jobs=1)
             cv_accuracy = float(cv_scores.mean())
         except Exception:
             cv_accuracy = test_accuracy
@@ -1126,13 +1056,15 @@ class MLEnsemble:
                 current_accuracy=round(current_acc, 4),
             )
 
-        self.training_history.append({
-            "timestamp": time.time(),
-            "accuracy": float(cv_accuracy),
-            "deployed": deployed,
-            "reason": reason,
-            "n_samples": len(X_rows),
-        })
+        self.training_history.append(
+            {
+                "timestamp": time.time(),
+                "accuracy": float(cv_accuracy),
+                "deployed": deployed,
+                "reason": reason,
+                "n_samples": len(X_rows),
+            }
+        )
 
         return {
             "status": "completed",

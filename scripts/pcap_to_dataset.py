@@ -18,7 +18,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from scapy.all import IP, IPv6, TCP, UDP, rdpcap
+from scapy.all import IP, TCP, UDP, IPv6, rdpcap
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 _logger = logging.getLogger("pcap_to_dataset")
@@ -62,11 +62,9 @@ def _extract_packet(packet, ts: float) -> dict:
     if IP in packet:
         data["src_ip"] = packet[IP].src
         data["dst_ip"] = packet[IP].dst
-        proto = packet[IP].proto
     elif IPv6 in packet:
         data["src_ip"] = packet[IPv6].src
         data["dst_ip"] = packet[IPv6].dst
-        proto = packet[IPv6].nh
     else:
         return data
 
@@ -109,20 +107,24 @@ def pcap_to_dataset(
     packets = rdpcap(str(pcap_path))
 
     # Agrégation par IP source.
-    ip_stats: dict[str, dict] = defaultdict(lambda: {
-        "sizes": [],
-        "dst_ports": set(),
-        "dst_ips": set(),
-        "syn": 0,
-        "udp": 0,
-        "tcp_flags": set(),
-        "bytes_out": 0,
-        "flows": defaultdict(lambda: {
-            "first_ts": None,
-            "last_ts": None,
+    ip_stats: dict[str, dict] = defaultdict(
+        lambda: {
+            "sizes": [],
             "dst_ports": set(),
-        }),
-    })
+            "dst_ips": set(),
+            "syn": 0,
+            "udp": 0,
+            "tcp_flags": set(),
+            "bytes_out": 0,
+            "flows": defaultdict(
+                lambda: {
+                    "first_ts": None,
+                    "last_ts": None,
+                    "dst_ports": set(),
+                }
+            ),
+        }
+    )
     # Octets reçus par IP (quand elle est destination d'un paquet capturé).
     ip_bytes_in: dict[str, int] = defaultdict(int)
 
@@ -173,21 +175,15 @@ def pcap_to_dataset(
         if n == 0:
             continue
 
-        timestamps = [
-            f["first_ts"] for f in stats["flows"].values() if f["first_ts"] is not None
-        ]
-        last_ts_list = [
-            f["last_ts"] for f in stats["flows"].values() if f["last_ts"] is not None
-        ]
+        timestamps = [f["first_ts"] for f in stats["flows"].values() if f["first_ts"] is not None]
+        last_ts_list = [f["last_ts"] for f in stats["flows"].values() if f["last_ts"] is not None]
 
         # 7. connection_duration : durée moyenne par flux (dernier - premier ts)
         durations = []
         for f in stats["flows"].values():
             if f["first_ts"] is not None and f["last_ts"] is not None:
                 durations.append(f["last_ts"] - f["first_ts"])
-        connection_duration = (
-            sum(durations) / len(durations) if durations else 0.0
-        )
+        connection_duration = sum(durations) / len(durations) if durations else 0.0
 
         # 11. unique_dst_ports_per_conn : moyenne des ports dst uniques par flux
         ports_per_conn = [len(f["dst_ports"]) for f in stats["flows"].values()]
@@ -221,20 +217,22 @@ def pcap_to_dataset(
         else:
             row_label = 0
 
-        rows.append([
-            round(packet_rate, 4),
-            len(stats["dst_ports"]),          # 2. unique_ports
-            stats["syn"],                      # 3. syn_count
-            stats["udp"],                      # 4. udp_count
-            round(packet_size_avg, 4),         # 5. packet_size_avg
-            len(stats["dst_ips"]),             # 6. unique_dst_ips
-            round(connection_duration, 4),     # 7. connection_duration
-            len(stats["tcp_flags"]),           # 8. tcp_flags_variety
-            round(payload_size_avg, 4),        # 9. payload_size_avg
-            round(bytes_in_out_ratio, 4),      # 10. bytes_in_out_ratio
-            round(unique_dst_ports_per_conn, 4),  # 11. unique_dst_ports_per_conn
-            row_label,
-        ])
+        rows.append(
+            [
+                round(packet_rate, 4),
+                len(stats["dst_ports"]),  # 2. unique_ports
+                stats["syn"],  # 3. syn_count
+                stats["udp"],  # 4. udp_count
+                round(packet_size_avg, 4),  # 5. packet_size_avg
+                len(stats["dst_ips"]),  # 6. unique_dst_ips
+                round(connection_duration, 4),  # 7. connection_duration
+                len(stats["tcp_flags"]),  # 8. tcp_flags_variety
+                round(payload_size_avg, 4),  # 9. payload_size_avg
+                round(bytes_in_out_ratio, 4),  # 10. bytes_in_out_ratio
+                round(unique_dst_ports_per_conn, 4),  # 11. unique_dst_ports_per_conn
+                row_label,
+            ]
+        )
 
     # Écriture du CSV.
     output_path = Path(output_path)
@@ -258,9 +256,7 @@ def main() -> None:
         description="Convertit un pcap en dataset CSV ML (recommandation R1)."
     )
     parser.add_argument("-i", "--input", required=True, help="Fichier pcap d'entrée")
-    parser.add_argument(
-        "-o", "--output", default="dataset.csv", help="Fichier CSV de sortie"
-    )
+    parser.add_argument("-o", "--output", default="dataset.csv", help="Fichier CSV de sortie")
     parser.add_argument(
         "--label",
         type=int,

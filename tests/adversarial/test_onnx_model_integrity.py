@@ -16,7 +16,6 @@ import pytest
 import agent.ml_ensemble as ml_ensemble_module
 import agent.ml_model as ml_model_module
 
-
 # --------------------------------------------------------------------------- fixtures
 
 

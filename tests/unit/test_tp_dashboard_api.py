@@ -74,9 +74,7 @@ def test_hids_overview_requires_api_key_and_returns_aggregates():
     store = _FakeStore()
     with TestClient(_app(store)) as client:
         assert client.get("/stats/hids/overview").status_code == 401
-        response = client.get(
-            "/stats/hids/overview?hours=72", headers={"X-API-Key": KEY}
-        )
+        response = client.get("/stats/hids/overview?hours=72", headers={"X-API-Key": KEY})
     assert response.status_code == 200
     body = response.json()
     assert body["total"] == 7
@@ -104,11 +102,7 @@ def test_soc_unified_requires_api_key_and_returns_nids_hids_split():
 def test_stats_endpoints_validate_hours_range():
     store = _FakeStore()
     with TestClient(_app(store)) as client:
-        response = client.get(
-            "/stats/hids/overview?hours=0", headers={"X-API-Key": KEY}
-        )
-        unified = client.get(
-            "/stats/soc/unified?hours=9999", headers={"X-API-Key": KEY}
-        )
+        response = client.get("/stats/hids/overview?hours=0", headers={"X-API-Key": KEY})
+        unified = client.get("/stats/soc/unified?hours=9999", headers={"X-API-Key": KEY})
     assert response.status_code == 422
     assert unified.status_code == 422

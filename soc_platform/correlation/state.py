@@ -17,12 +17,9 @@ correlation (prefixe ``soc:corr:``).
 from __future__ import annotations
 
 import json
-from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, runtime_checkable
-
-from soc_platform.db.models import AttackPhase
 
 
 def _to_datetime(value) -> datetime:
@@ -48,13 +45,11 @@ class SequenceState:
         return {
             "step": self.step,
             "first_ts": self.first_ts.isoformat() if self.first_ts else None,
-            "events": [
-                [ts.isoformat(), ev] for ts, ev in self.events
-            ],
+            "events": [[ts.isoformat(), ev] for ts, ev in self.events],
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "SequenceState":
+    def from_dict(cls, data: dict[str, Any]) -> SequenceState:
         events: list[tuple[datetime, dict]] = []
         for ts_iso, ev in data.get("events", []):
             events.append((_to_datetime(ts_iso), ev))

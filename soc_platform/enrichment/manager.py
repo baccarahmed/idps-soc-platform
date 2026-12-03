@@ -3,6 +3,7 @@
 Declenche l'enrichissement TI des observables (IP) et persiste les resultats.
 Best-effort : l'enrichissement ne bloque jamais le pipeline.
 """
+
 from __future__ import annotations
 
 import logging
@@ -37,14 +38,21 @@ class EnrichmentManager:
             value = str(value)
             observable_id = None
             try:
-                observable_id = await self._store.get_or_create_observable(incident_id, obs_type, value)
+                observable_id = await self._store.get_or_create_observable(
+                    incident_id, obs_type, value
+                )
             except Exception:  # noqa: BLE001
                 logger.exception("creation observable echouee pour %s", value)
 
             # Idempotence: si deja enrichi pour cet incident/source/observable, on saute.
             try:
                 if await self._store.has_enrichment(incident_id, "threat_intel", value):
-                    results.append({"observable": value, "ti": {"observable": value, "cached": True, "skipped": True}})
+                    results.append(
+                        {
+                            "observable": value,
+                            "ti": {"observable": value, "cached": True, "skipped": True},
+                        }
+                    )
                     continue
             except Exception:  # noqa: BLE001
                 logger.debug("verification idempotence enrichissement echouee", exc_info=True)
@@ -53,7 +61,14 @@ class EnrichmentManager:
                 ti = await self._ti.check_ip(value)
             except Exception:  # noqa: BLE001
                 logger.exception("enrichissement TI echoue pour %s", value)
-                ti = {"observable": value, "type": "ip", "verdict": "error", "score": 0, "malicious": False, "sources": {}}
+                ti = {
+                    "observable": value,
+                    "type": "ip",
+                    "verdict": "error",
+                    "score": 0,
+                    "malicious": False,
+                    "sources": {},
+                }
 
             ti.setdefault("observable", value)
             ti.setdefault("type", obs_type)
@@ -79,7 +94,11 @@ class EnrichmentManager:
                         "source": str(src),
                         "status": str(detail.get("status", "ok")),
                         "score": int(detail.get("score", 0) or 0),
-                        "verdict": "malicious" if detail.get("malicious") else "suspicious" if detail.get("suspicious") else "clean",
+                        "verdict": (
+                            "malicious"
+                            if detail.get("malicious")
+                            else "suspicious" if detail.get("suspicious") else "clean"
+                        ),
                         "detail": detail,
                     }
                 )
@@ -87,9 +106,15 @@ class EnrichmentManager:
                 try:
                     await self._store.insert_enrichment(row)
                 except Exception:  # noqa: BLE001
-                    logger.exception("persistance enrichissement echouee pour %s/%s", value, row.get("source"))
+                    logger.exception(
+                        "persistance enrichissement echouee pour %s/%s", value, row.get("source")
+                    )
             results.append({"observable": value, "ti": ti})
         return results
 
-    async def push_misp_indicator(self, value: str, indicator_type: str = "ip-src", comment: str = "") -> dict:
-        return await self._ti.push_misp_indicator(value, indicator_type=indicator_type, comment=comment)
+    async def push_misp_indicator(
+        self, value: str, indicator_type: str = "ip-src", comment: str = ""
+    ) -> dict:
+        return await self._ti.push_misp_indicator(
+            value, indicator_type=indicator_type, comment=comment
+        )

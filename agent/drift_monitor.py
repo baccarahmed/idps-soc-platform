@@ -18,25 +18,27 @@ la detection. Un nombre minimum d'echantillons est requis avant evaluation
 Les logs sont emis au format JSON via le logger de ``agent.ml_model`` pour
 coherence avec le reste de la couche ML.
 """
+
 from __future__ import annotations
 
 import json
 import logging
 import math
 import os
-import sys
 import time
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 try:
     from scipy import stats
+
     _SCIPY_AVAILABLE = True
 except ImportError:  # pragma: no cover — scipy est une dependance de shap
     stats = None  # type: ignore[assignment]
     _SCIPY_AVAILABLE = False
+
+from datetime import UTC
 
 from agent.ml_model import log
 
@@ -92,17 +94,13 @@ class FeatureDriftMonitor:
     @staticmethod
     def _ks_threshold() -> float:
         return float(
-            os.environ.get(
-                "ML_DRIFT_KS_P_VALUE_THRESHOLD", str(DEFAULT_KS_P_VALUE_THRESHOLD)
-            )
+            os.environ.get("ML_DRIFT_KS_P_VALUE_THRESHOLD", str(DEFAULT_KS_P_VALUE_THRESHOLD))
         )
 
     @staticmethod
     def _check_interval() -> float:
         return float(
-            os.environ.get(
-                "ML_DRIFT_CHECK_INTERVAL_SECONDS", str(DEFAULT_CHECK_INTERVAL_SECONDS)
-            )
+            os.environ.get("ML_DRIFT_CHECK_INTERVAL_SECONDS", str(DEFAULT_CHECK_INTERVAL_SECONDS))
         )
 
     # ------------------------------------------------------------------ reference
@@ -117,7 +115,7 @@ class FeatureDriftMonitor:
             )
             return
         try:
-            with open(self.reference_file, "r", encoding="utf-8") as f:
+            with open(self.reference_file, encoding="utf-8") as f:
                 data = json.load(f)
             stats_ref = data.get("training_statistics", {})
             if not all(name in stats_ref for name in self.feature_names):
@@ -178,11 +176,7 @@ class FeatureDriftMonitor:
                 # Infinity, invalide pour les validateurs JSON stricts.
                 p_values = [float(np.percentile(col, p)) for p in (5, 25, 50, 75, 95)]
                 span = max(float(np.ptp(col)), 1.0)
-                edges = (
-                    [float(np.min(col)) - span]
-                    + p_values
-                    + [float(np.max(col)) + span]
-                )
+                edges = [float(np.min(col)) - span] + p_values + [float(np.max(col)) + span]
                 ref_counts, _ = np.histogram(col, bins=edges)
                 ref_proportions = ref_counts / max(len(col), 1)
                 stats_by_feature[name] = {
@@ -200,9 +194,7 @@ class FeatureDriftMonitor:
                         "p95": round(p_values[4], 6),
                     },
                     "psi_edges": [round(v, 6) for v in edges],
-                    "psi_ref_proportions": [
-                        round(float(v), 6) for v in ref_proportions
-                    ],
+                    "psi_ref_proportions": [round(float(v), 6) for v in ref_proportions],
                     # Echantillon reel (max 200 valeurs) pour le test KS.
                     # Sans cela, une approximation normale donnerait des
                     # faux positifs sur les features discretes/asymetriques.
@@ -214,17 +206,13 @@ class FeatureDriftMonitor:
                     "kurtosis": round(float(_kurtosis(col)), 6),
                 }
 
-            from datetime import datetime, timezone
+            from datetime import datetime
 
             payload = {
                 "metadata": {
-                    "generated_at": datetime.now(timezone.utc).strftime(
-                        "%Y-%m-%dT%H:%M:%SZ"
-                    ),
+                    "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
                     "generator": "idps-ml-drift-monitor v1.0.0",
-                    "model_version": (model_info or {}).get(
-                        "model_version", "ensemble_rf_iso_v1"
-                    ),
+                    "model_version": (model_info or {}).get("model_version", "ensemble_rf_iso_v1"),
                     "dataset_source": dataset_source,
                     "n_training_samples": int(X.shape[0]),
                     "feature_count": len(feature_names),
@@ -330,7 +318,7 @@ class FeatureDriftMonitor:
                 cur_counts, _ = np.histogram(current, bins=edges)
                 cur_proportions = cur_counts / max(len(current), 1)
                 psi = 0.0
-                for r, c in zip(ref_proportions, cur_proportions):
+                for r, c in zip(ref_proportions, cur_proportions, strict=False):
                     r_safe = max(float(r), 1e-6)
                     c_safe = max(float(c), 1e-6)
                     psi += (c_safe - r_safe) * math.log(c_safe / r_safe)
@@ -349,17 +337,13 @@ class FeatureDriftMonitor:
                     else:
                         # Ancienne reference : approximation normale (a priori
                         # moins fiable sur features discretes).
-                        ref_sample = _approx_reference_sample(
-                            ref, n=min(len(current), 500)
-                        )
+                        ref_sample = _approx_reference_sample(ref, n=min(len(current), 500))
                         p_value = float(stats.ks_2samp(current, ref_sample).pvalue)
                 except Exception:  # noqa: BLE001
                     p_value = 1.0
             ks_pvalues[name] = round(p_value, 6)
 
-            if psi > psi_threshold or (
-                _SCIPY_AVAILABLE and p_value < ks_threshold
-            ):
+            if psi > psi_threshold or (_SCIPY_AVAILABLE and p_value < ks_threshold):
                 above.append(name)
 
         overall_psi = round(float(np.mean(list(psi_scores.values()))), 6)

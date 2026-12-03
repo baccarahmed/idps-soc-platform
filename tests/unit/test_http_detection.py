@@ -72,6 +72,7 @@ def _data(**kwargs) -> dict:
 
 # --- Extraction ---------------------------------------------------------------
 
+
 def test_extraction_parses_plaintext_http_request():
     data = _data(uri="/admin/login.php?user=admin", user_agent="Nikto/2.1.6")
     assert data["http_method"] == "GET"
@@ -92,6 +93,7 @@ def test_extraction_ignores_non_http_tcp_payload():
 
 
 # --- Detection outils d'attaque ----------------------------------------------
+
 
 def test_nikto_user_agent_triggers_http_attack_tool():
     engine = _engine()
@@ -121,6 +123,7 @@ def test_benign_user_agent_is_not_flagged():
 
 # --- Detection injection SQL --------------------------------------------------
 
+
 def test_union_select_in_uri_triggers_sql_injection():
     engine = _engine()
     is_attack, attack_type, severity = engine._check_sql_injection(
@@ -149,6 +152,7 @@ def test_benign_query_is_not_sql_injection():
 
 # --- Integration analyze_packet ----------------------------------------------
 
+
 def test_analyze_packet_returns_critical_sql_injection():
     engine = _engine()
     packet = _http_packet(uri="/item?id=1%20UNION%20SELECT%20password")
@@ -172,6 +176,7 @@ def test_analyze_packet_returns_high_attack_tool_with_mitre():
 
 
 # --- Propagation vers le SOC --------------------------------------------------
+
 
 def test_alert_payload_carries_http_and_mitre_fields():
     payload = alert_payload(

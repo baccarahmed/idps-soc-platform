@@ -53,9 +53,7 @@ def test_event_model_exposes_hids_and_http_columns():
 
 
 def test_extract_http_fields_keeps_only_present_values():
-    fields = extract_http_fields(
-        {"http_method": "GET", "http_uri": "/x", "http_user_agent": None}
-    )
+    fields = extract_http_fields({"http_method": "GET", "http_uri": "/x", "http_user_agent": None})
     assert fields == {"http_method": "GET", "http_uri": "/x"}
 
 

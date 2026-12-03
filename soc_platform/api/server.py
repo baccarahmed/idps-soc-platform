@@ -28,66 +28,73 @@ pour les tests (file en memoire, pas de base ni de socket).
 from __future__ import annotations
 
 import asyncio
-import hmac
 import ipaddress
 import logging
 import os
 import secrets
-import time
 import tempfile
+import time
 from collections import defaultdict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
-from typing import Any, Callable, Optional
+from typing import Any
 
-from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Security, status, Depends
-from fastapi import UploadFile, File
+import httpx
+import redis.asyncio as aioredis
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    Security,
+    UploadFile,
+    status,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
-from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
 from soc_platform.api.playbooks_api import router as playbooks_router
 from soc_platform.api.rules_api import router as rules_router
+from soc_platform.api.security import (
+    ALLOWED_ROLES,
+    WRITE_ROLES,
+    credential_from_any,
+    require_role,
+    role_for_credential,
+    verify_api_key,
+    verify_csrf,
+)
 from soc_platform.api.threat_api import router as threat_router
 from soc_platform.collector.ingestion import router as ingestion_router
 from soc_platform.collector.queue import EventQueue, RedisStreamQueue
 from soc_platform.collector.syslog import SyslogParser, serve_tcp, serve_udp
 from soc_platform.collector.worker import run_worker, stop_worker
 from soc_platform.config.loader import load_rules
-from soc_platform.api.security import (
-    ALLOWED_ROLES,
-    WRITE_ROLES,
-    api_key_header,
-    credential_from_any,
-    get_user_role,
-    require_role,
-    role_for_credential,
-    verify_api_key,
-    verify_csrf,
-)
 from soc_platform.config.settings import Settings, get_settings
 from soc_platform.correlation.engine import CorrelationEngine, FiredAlert
 from soc_platform.correlation.pipeline import Pipeline
 from soc_platform.correlation.state import RedisStateBackend
+from soc_platform.db.models import AttackPhase, IncidentStatus
+from soc_platform.db.store import AsyncEventStore
+from soc_platform.enrichment.manager import EnrichmentManager
 from soc_platform.monitoring import metrics as soc_metrics
 from soc_platform.monitoring.health_monitor import HealthMonitor
-from soc_platform.security.webhook import WebhookValidationError, validate_webhook_url
 from soc_platform.monitoring.tracing import (
     TRACE_ID_HEADER,
     generate_trace_id,
     reset_trace_id,
     set_trace_id,
 )
-import redis.asyncio as aioredis
-from soc_platform.db.models import AttackPhase, IncidentStatus
-from soc_platform.db.store import AsyncEventStore
-from soc_platform.enrichment.manager import EnrichmentManager
+from soc_platform.security.webhook import WebhookValidationError, validate_webhook_url
 
 # Cle API pour les endpoints (BNF03). La dependance partagee est definie dans
 # soc_platform.api.security ; aucun secret n'estcode en dur ici.
@@ -120,7 +127,7 @@ def _is_trusted_proxy(host: str | None) -> bool:
     if not host:
         return False
     try:
-        addr = ipaddress.ip_address(host)
+        ipaddress.ip_address(host)  # validation uniquement ; le resultat n'est pas necessaire
     except ValueError:
         return False
     # Comparaison directe sur les IPs configurees (127.0.0.1, ::1 par defaut).
@@ -277,9 +284,7 @@ def build_ml_training_report(
 
     return {
         "model": (
-            "Ensemble (RF + Isolation Forest)"
-            if model_type == "ensemble"
-            else "RandomForest"
+            "Ensemble (RF + Isolation Forest)" if model_type == "ensemble" else "RandomForest"
         ),
         "accuracy": accuracy,
         "precision": _ml_float(result.get("precision")),
@@ -308,7 +313,7 @@ def create_app(
     enrichment: EnrichmentManager | None = None,
     store: AsyncEventStore | None = None,
     block_fn: BlockFn | None = None,
-    incident_sink: Optional[Callable[[FiredAlert], Any]] = None,
+    incident_sink: Callable[[FiredAlert], Any] | None = None,
 ) -> FastAPI:
     """Fabrique l'application FastAPI (injectable pour les tests).
 
@@ -338,12 +343,8 @@ def create_app(
         try:
             if syslog_enabled:
                 parser = SyslogParser()
-                tasks.append(
-                    asyncio.create_task(serve_udp(queue, parser, settings=settings))
-                )
-                tasks.append(
-                    asyncio.create_task(serve_tcp(queue, parser, settings=settings))
-                )
+                tasks.append(asyncio.create_task(serve_udp(queue, parser, settings=settings)))
+                tasks.append(asyncio.create_task(serve_tcp(queue, parser, settings=settings)))
             if pipeline is not None:
                 tasks.append(
                     asyncio.create_task(
@@ -486,10 +487,10 @@ def create_app(
             cors_origin = origin
         try:
             response = await call_next(request)
-        except Exception as exc:
-            import traceback
+        except Exception:
             logger_block.exception("Erreur 500 sur %s %s", request.method, request.url.path)
             from fastapi.responses import JSONResponse
+
             response = JSONResponse(
                 status_code=500,
                 content={"detail": "Erreur interne du serveur"},
@@ -633,9 +634,13 @@ def create_app(
             if store_obj is None:
                 raise HTTPException(status_code=503, detail="store indisponible")
             return await store_obj.get_events(
-                limit=limit, offset=offset,
-                source_ip=source_ip, event_type=event_type, severity=severity,
-                agent_id=agent_id, q=q,
+                limit=limit,
+                offset=offset,
+                source_ip=source_ip,
+                event_type=event_type,
+                severity=severity,
+                agent_id=agent_id,
+                q=q,
             )
 
         @read_router.get(
@@ -653,7 +658,10 @@ def create_app(
             if store_obj is None:
                 raise HTTPException(status_code=503, detail="store indisponible")
             return await store_obj.get_incidents(
-                limit=limit, offset=offset, status=status, severity=severity,
+                limit=limit,
+                offset=offset,
+                status=status,
+                severity=severity,
             )
 
         @read_router.post(
@@ -804,9 +812,7 @@ def create_app(
                     ) from exc
             elif settings.soc_alert_webhook_url:
                 try:
-                    webhook_url = validate_webhook_url(
-                        settings.soc_alert_webhook_url, settings
-                    )
+                    webhook_url = validate_webhook_url(settings.soc_alert_webhook_url, settings)
                 except WebhookValidationError:
                     logger.warning("webhook configure refuse lors d'une transition (SSRF)")
             if webhook_url:
@@ -887,8 +893,10 @@ def create_app(
             if store_obj is None:
                 raise HTTPException(status_code=503, detail="store indisponible")
             kwargs: dict = {
-                "limit": limit, "offset": offset,
-                "source_ip": source_ip, "rule_id": rule_id,
+                "limit": limit,
+                "offset": offset,
+                "source_ip": source_ip,
+                "rule_id": rule_id,
             }
             if agent_id:
                 kwargs["agent_id"] = agent_id
@@ -989,14 +997,18 @@ def create_app(
             ip = payload.get("ip")
             if not ip:
                 raise HTTPException(status_code=400, detail="ip requis")
-            await store_obj.upsert_assets([{
-                "ip": ip,
-                "hostname": payload.get("hostname"),
-                "owner": payload.get("owner"),
-                "criticality": payload.get("criticality", "medium"),
-                "tags": payload.get("tags", []),
-                "last_seen": payload.get("last_seen"),
-            }])
+            await store_obj.upsert_assets(
+                [
+                    {
+                        "ip": ip,
+                        "hostname": payload.get("hostname"),
+                        "owner": payload.get("owner"),
+                        "criticality": payload.get("criticality", "medium"),
+                        "tags": payload.get("tags", []),
+                        "last_seen": payload.get("last_seen"),
+                    }
+                ]
+            )
             return await store_obj.get_asset_by_ip(ip) or {"ip": ip}
 
         @read_router.post(
@@ -1103,12 +1115,14 @@ def create_app(
                 except Exception:  # noqa: BLE001 - l'approbation reste tracee
                     logger_block.warning(
                         "impossible d'appliquer le blocage %s sur l'agent %s",
-                        blocked_id, agent_id,
+                        blocked_id,
+                        agent_id,
                     )
             else:
                 logger_block.warning(
                     "aucun client d'agent pour approuver le blocage %s (agent=%s)",
-                    blocked_id, agent_id,
+                    blocked_id,
+                    agent_id,
                 )
             return {
                 "blocked_id": blocked_id,
@@ -1231,9 +1245,7 @@ def create_app(
         ) -> dict:
             """Agregat HIDS : auth.log, FIM, webshell, comptes, erreurs Apache."""
             store_obj: AsyncEventStore = store
-            return await store_obj.get_stats_hids_overview(
-                hours=hours, agent_id=agent_id
-            )
+            return await store_obj.get_stats_hids_overview(hours=hours, agent_id=agent_id)
 
         @read_router.get(
             "/stats/soc/unified",
@@ -1246,9 +1258,7 @@ def create_app(
         ) -> dict:
             """Vue unifiee NIDS + HIDS et alertes de correlation hybride."""
             store_obj: AsyncEventStore = store
-            return await store_obj.get_stats_soc_unified(
-                hours=hours, agent_id=agent_id
-            )
+            return await store_obj.get_stats_soc_unified(hours=hours, agent_id=agent_id)
 
         @read_router.get(
             "/stats/top-source-ips",
@@ -1469,7 +1479,9 @@ def create_app(
         ) -> list[dict]:
             """Flux réseau source → destination avec volume et sévérité."""
             store_obj: AsyncEventStore = store
-            return await store_obj.get_stats_network_flows(hours=hours, limit=limit, agent_id=agent_id)
+            return await store_obj.get_stats_network_flows(
+                hours=hours, limit=limit, agent_id=agent_id
+            )
 
         @read_router.get(
             "/stats/traffic-direction",
@@ -1496,7 +1508,9 @@ def create_app(
         ) -> list[dict]:
             """Détection de mouvement latéral (même source → plusieurs dest internes)."""
             store_obj: AsyncEventStore = store
-            return await store_obj.get_stats_lateral_movement(hours=hours, limit=limit, agent_id=agent_id)
+            return await store_obj.get_stats_lateral_movement(
+                hours=hours, limit=limit, agent_id=agent_id
+            )
 
         @read_router.get(
             "/stats/risk-score",
@@ -1648,7 +1662,11 @@ def create_app(
             """Retourne le mode actuel du dashboard : 'realtime' ou 'simulation'."""
             return {
                 "mode": _DASHBOARD_MODE,
-                "label": "Trafic Réel (Live Agent)" if _DASHBOARD_MODE == "realtime" else "Simulation & Entraînement IA",
+                "label": (
+                    "Trafic Réel (Live Agent)"
+                    if _DASHBOARD_MODE == "realtime"
+                    else "Simulation & Entraînement IA"
+                ),
             }
 
         @read_router.post(
@@ -1685,8 +1703,8 @@ def create_app(
             Si présent et que ``model_type`` est ``ensemble``, l'entraînement se fait
             sur le dataset CSV uploadé par l'analyste SOC au lieu des données simulées.
             """
-            import time as _time
             import threading as _threading
+            import time as _time
 
             n_samples = int(payload.get("n_samples", 3000))
             model_type = payload.get("model_type", "ensemble")
@@ -1713,26 +1731,28 @@ def create_app(
                 except (OSError, ValueError):
                     dataset_meta = {}
 
-            _ML_TRAINING_STATUS.update({
-                "status": "running",
-                "progress": 0,
-                "message": "Entraînement en cours...",
-                "accuracy": None,
-                "precision": None,
-                "recall": None,
-                "f1": None,
-                "n_samples": None,
-                "n_normal": None,
-                "n_attack": None,
-                "duration_seconds": None,
-                "rating": None,
-                "report": None,
-                "model_type": model_type,
-                "dataset_id": dataset_id,
-                "dataset_format": None,
-                "started_at": _time.time(),
-                "completed_at": None,
-            })
+            _ML_TRAINING_STATUS.update(
+                {
+                    "status": "running",
+                    "progress": 0,
+                    "message": "Entraînement en cours...",
+                    "accuracy": None,
+                    "precision": None,
+                    "recall": None,
+                    "f1": None,
+                    "n_samples": None,
+                    "n_normal": None,
+                    "n_attack": None,
+                    "duration_seconds": None,
+                    "rating": None,
+                    "report": None,
+                    "model_type": model_type,
+                    "dataset_id": dataset_id,
+                    "dataset_format": None,
+                    "started_at": _time.time(),
+                    "completed_at": None,
+                }
+            )
 
             def _complete(result: dict, message: str) -> None:
                 """Finalise le statut et publie le rapport compact d'efficacité."""
@@ -1745,28 +1765,31 @@ def create_app(
                     requested_samples=n_samples,
                     fallback_meta=dataset_meta,
                 )
-                _ML_TRAINING_STATUS.update({
-                    "status": "completed",
-                    "progress": 100,
-                    "message": message,
-                    "accuracy": report["accuracy"],
-                    "precision": report["precision"],
-                    "recall": report["recall"],
-                    "f1": report["f1"],
-                    "n_samples": report["n_samples"],
-                    "n_normal": report["n_normal"],
-                    "n_attack": report["n_attack"],
-                    "duration_seconds": report["duration_seconds"],
-                    "rating": report["rating"],
-                    "report": report,
-                    "dataset_format": report["dataset_format"],
-                    "completed_at": completed_at,
-                })
+                _ML_TRAINING_STATUS.update(
+                    {
+                        "status": "completed",
+                        "progress": 100,
+                        "message": message,
+                        "accuracy": report["accuracy"],
+                        "precision": report["precision"],
+                        "recall": report["recall"],
+                        "f1": report["f1"],
+                        "n_samples": report["n_samples"],
+                        "n_normal": report["n_normal"],
+                        "n_attack": report["n_attack"],
+                        "duration_seconds": report["duration_seconds"],
+                        "rating": report["rating"],
+                        "report": report,
+                        "dataset_format": report["dataset_format"],
+                        "completed_at": completed_at,
+                    }
+                )
 
             def _train():
                 try:
                     if model_type == "ensemble":
                         from agent.ml_ensemble import MLEnsemble
+
                         ensemble = MLEnsemble(confidence_threshold=0.75)
                         if csv_path:
                             result = ensemble.train_from_csv(csv_path, max_rows=2000)
@@ -1780,6 +1803,7 @@ def create_app(
                             message = "Entraînement terminé avec succès."
                     else:
                         from agent.ml_model import MLModel
+
                         ml = MLModel(model_type="RandomForest")
                         if csv_path:
                             result = ml.train_from_csv(csv_path, max_rows=2000)
@@ -1790,19 +1814,21 @@ def create_app(
                     _complete(result, message)
                 except Exception:  # noqa: BLE001 - F-30 : detail journalisé, jamais renvoyé
                     logger.error("Echec de l'entrainement ML", exc_info=True)
-                    _ML_TRAINING_STATUS.update({
-                        "status": "error",
-                        "progress": 0,
-                        "message": "Erreur d'entraînement (consulter les journaux serveur)",
-                        "accuracy": None,
-                        "precision": None,
-                        "recall": None,
-                        "f1": None,
-                        "duration_seconds": None,
-                        "rating": None,
-                        "report": None,
-                        "completed_at": _time.time(),
-                    })
+                    _ML_TRAINING_STATUS.update(
+                        {
+                            "status": "error",
+                            "progress": 0,
+                            "message": "Erreur d'entraînement (consulter les journaux serveur)",
+                            "accuracy": None,
+                            "precision": None,
+                            "recall": None,
+                            "f1": None,
+                            "duration_seconds": None,
+                            "rating": None,
+                            "report": None,
+                            "completed_at": _time.time(),
+                        }
+                    )
 
             _threading.Thread(target=_train, daemon=True).start()
             return {
@@ -1819,7 +1845,7 @@ def create_app(
             response_model=dict,
             dependencies=[Security(verify_api_key)],
         )
-        async def ml_upload_dataset(file: UploadFile = File(...)) -> dict:
+        async def ml_upload_dataset(file: UploadFile = File(...)) -> dict:  # noqa: B008
             """Réception d'un fichier CSV dataset uploadé par l'analyste SOC.
 
             Les formats acceptés sont le CSV natif (15 features + ``label``) et
@@ -1829,8 +1855,8 @@ def create_app(
             POST /ml/train.
             """
             import json as _json
-            import uuid as _uuid
             import traceback as _traceback
+            import uuid as _uuid
 
             try:
                 if not file.filename or not file.filename.lower().endswith(".csv"):
@@ -1923,7 +1949,7 @@ def create_app(
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail="Erreur interne du serveur lors de l'upload du dataset.",
-                )
+                ) from exc
 
         @read_router.get(
             "/ml/status",
@@ -1955,15 +1981,21 @@ def create_app(
 
             import random as _random
             import time as _time
+            from datetime import UTC, datetime
 
-            from datetime import UTC, datetime, timedelta
             from soc_platform.normalizer.idps_adapter import normalize_event_type
 
             count = int(payload.get("count", 10))
             create_alerts = bool(payload.get("create_alerts", False))
             attack_types = [
-                "SYN Flood", "Port Scan", "UDP Flood", "ARP Spoofing",
-                "DNS Tunneling", "Beaconing C2", "ML Anomaly", "Normal Traffic",
+                "SYN Flood",
+                "Port Scan",
+                "UDP Flood",
+                "ARP Spoofing",
+                "DNS Tunneling",
+                "Beaconing C2",
+                "ML Anomaly",
+                "Normal Traffic",
             ]
             severities = ["Critical", "High", "Medium", "Low", "Info"]
             decisions = ["block", "alert", "monitor"]
@@ -1980,37 +2012,41 @@ def create_app(
                 # Mappe le libellé brut vers un event_type compréhensible par
                 # le normalizer (ex: "SYN Flood" -> "syn_flood").
                 event_type = normalize_event_type(atk)
-                events.append({
-                    "agent_id": "agent-sim-1",
-                    "timestamp": datetime.fromtimestamp(
-                        now - (count - i) * 2, tz=UTC
-                    ).isoformat(),
-                    "timestamp_unix": now - (count - i) * 2,
-                    "source_ip": src_ip,
-                    "ip_source": src_ip,  # rétro-compat
-                    "dest_ip": f"10.0.0.{_random.randint(2, 254)}",
-                    "dest_port": _random.randint(1, 65535),
-                    "source_port": _random.randint(1, 65535),
-                    "protocol": "TCP",
-                    "event_type": event_type,
-                    "attack_type": atk,
-                    "severity": sev,
-                    "decision": _random.choice(decisions),
-                    # Score ML synthétique renseigné pour TOUS les événements
-                    # simulés : les attaques ont une confiance élevée, le
-                    # trafic normal une confiance faible (données non réelles).
-                    "ml_score": round(
-                        _random.uniform(0.55, 0.98) if atk != "Normal Traffic"
-                        else _random.uniform(0.02, 0.35),
-                        4,
-                    ),
-                    "simulated": True,
-                })
+                events.append(
+                    {
+                        "agent_id": "agent-sim-1",
+                        "timestamp": datetime.fromtimestamp(
+                            now - (count - i) * 2, tz=UTC
+                        ).isoformat(),
+                        "timestamp_unix": now - (count - i) * 2,
+                        "source_ip": src_ip,
+                        "ip_source": src_ip,  # rétro-compat
+                        "dest_ip": f"10.0.0.{_random.randint(2, 254)}",
+                        "dest_port": _random.randint(1, 65535),
+                        "source_port": _random.randint(1, 65535),
+                        "protocol": "TCP",
+                        "event_type": event_type,
+                        "attack_type": atk,
+                        "severity": sev,
+                        "decision": _random.choice(decisions),
+                        # Score ML synthétique renseigné pour TOUS les événements
+                        # simulés : les attaques ont une confiance élevée, le
+                        # trafic normal une confiance faible (données non réelles).
+                        "ml_score": round(
+                            (
+                                _random.uniform(0.55, 0.98)
+                                if atk != "Normal Traffic"
+                                else _random.uniform(0.02, 0.35)
+                            ),
+                            4,
+                        ),
+                        "simulated": True,
+                    }
+                )
 
             # Persiste dans events ET passe par le moteur de corrélation
             # pour créer des alertes dans la table alerts (pont events -> alerts).
             inserted = 0
-            fired_alerts = 0
             if pipeline is not None and store is not None:
                 inserted = await pipeline.run(events)
             else:

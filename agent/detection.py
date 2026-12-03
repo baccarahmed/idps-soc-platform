@@ -1,8 +1,6 @@
-import json
 import logging
 import os
 import re
-import time
 from collections import defaultdict, deque
 from typing import Any
 from urllib.parse import unquote
@@ -16,20 +14,20 @@ from agent.ml_model import log  # logs JSON structurés pour l'observabilité ML
 
 # Constantes pour la détection par règles
 SYN_FLOOD_THRESHOLD = 100  # Nombre de paquets SYN sans ACK en 5 secondes
-PORT_SCAN_THRESHOLD = 10   # Nombre de ports uniques scannés en 10 secondes
+PORT_SCAN_THRESHOLD = 10  # Nombre de ports uniques scannés en 10 secondes
 UDP_FLOOD_THRESHOLD = 500  # Nombre de paquets UDP en 5 secondes
-ARP_SPOOFING_THRESHOLD = 2 # Nombre de changements MAC/IP suspects en 10 secondes
+ARP_SPOOFING_THRESHOLD = 2  # Nombre de changements MAC/IP suspects en 10 secondes
 
 # Constantes pour la détection DNS (Phase 4 D-4.3)
-DNS_EXFILTRATION_THRESHOLD = 100   # Nombre de requêtes DNS depuis une même source en 60 s
+DNS_EXFILTRATION_THRESHOLD = 100  # Nombre de requêtes DNS depuis une même source en 60 s
 DNS_TUNNELING_DOMAIN_MIN_LEN = 50  # Longueur minimale d'un sous-domaine suspect (caractères)
-DNS_TUNNELING_TXT_THRESHOLD = 16    # F-16 : requêtes TXT en 60 s avant alerte (FA aux TXT légitimes)
+DNS_TUNNELING_TXT_THRESHOLD = 16  # F-16 : requêtes TXT en 60 s avant alerte (FA aux TXT légitimes)
 
 # Constantes pour la détection de balisage C2 (beaconing) (Phase 4 D-4.4)
-BEACON_MIN_CONNECTIONS = 5         # Nombre minimum de connexions pour evaluer la periodicite
-BEACON_CV_TOLERANCE = 0.35         # Coefficient de variation max pour considerar un intervalle regulier
-BEACON_MIN_INTERVAL = 5.0          # Intervalle minimum entre deux balises (secondes)
-BEACON_MAX_INTERVAL = 3600.0       # Intervalle maximum entre deux balises (secondes)
+BEACON_MIN_CONNECTIONS = 5  # Nombre minimum de connexions pour evaluer la periodicite
+BEACON_CV_TOLERANCE = 0.35  # Coefficient de variation max pour considerar un intervalle regulier
+BEACON_MIN_INTERVAL = 5.0  # Intervalle minimum entre deux balises (secondes)
+BEACON_MAX_INTERVAL = 3600.0  # Intervalle maximum entre deux balises (secondes)
 
 # Constantes pour la détection HTTP (Option B, equivalent NIDS TP1).
 # Outils de scan dont le User-Agent est un indicateur fiable (T1595.002).
@@ -58,7 +56,7 @@ SQL_INJECTION_PATTERNS = (
 )
 
 # Constantes pour la détection par comportement (ML)
-ML_WINDOW_SIZE = 5 # Taille de la fenêtre temporelle en secondes pour les features ML
+ML_WINDOW_SIZE = 5  # Taille de la fenêtre temporelle en secondes pour les features ML
 
 # Durée de vie du score ML mis en cache par IP source (secondes de trafic).
 # Le score est exposé dans la colonne « Score ML » du SOC même quand une règle
@@ -89,9 +87,7 @@ RATE_LIMIT_WINDOW = 1.0  # fenêtre de mesure du rate limiting (secondes)
 RATE_LIMIT_COOLDOWN = 10.0  # durée d'ignoration d'une IP en surrégime (secondes)
 
 
-def _format_shap_contributions(
-    contributions: dict[str, float] | None, limit: int = 5
-) -> str:
+def _format_shap_contributions(contributions: dict[str, float] | None, limit: int = 5) -> str:
     """Formate les contributions SHAP qui poussent vers la classe « attaque ».
 
     SHAP retourne des valeurs signées : seules les valeurs positives augmentent
@@ -101,20 +97,14 @@ def _format_shap_contributions(
     if not contributions:
         return ""
     positives = [
-        (feature, float(value))
-        for feature, value in contributions.items()
-        if float(value) > 0
+        (feature, float(value)) for feature, value in contributions.items() if float(value) > 0
     ][:limit]
     if not positives:
         return (
-            "\nExplication SHAP : aucune feature ne pousse vers l'attaque "
-            "sur cet échantillon."
+            "\nExplication SHAP : aucune feature ne pousse vers l'attaque " "sur cet échantillon."
         )
     detail = ", ".join(f"{feature} (+{value:.3f})" for feature, value in positives)
-    return (
-        "\nExplication SHAP (features ayant poussé vers l'attaque) : "
-        f"{detail}."
-    )
+    return "\nExplication SHAP (features ayant poussé vers l'attaque) : " f"{detail}."
 
 
 class DetectionEngine:
@@ -136,24 +126,28 @@ class DetectionEngine:
         # MLEnsemble : modèle d'ensemble hybride (RandomForest + Isolation Forest)
         # pour détection avancée des attaques connues et inconnues (zero-day).
         self.ml_ensemble = MLEnsemble(
-            confidence_threshold=float(
-                os.environ.get("ML_CONFIDENCE_THRESHOLD", "0.75")
-            ),
+            confidence_threshold=float(os.environ.get("ML_CONFIDENCE_THRESHOLD", "0.75")),
         )
         self.prevention = prevention_system
         self.logger = logger_system
 
         # Structures de données pour la détection par règles
-        self.syn_counts: dict[str, list[float]] = defaultdict(list) # {ip_src: [timestamp, ...]}
-        self.port_scan_history: dict[str, dict[str, Any]] = defaultdict(lambda: {'ports': set(), 'last_time': 0.0}) # {ip_src: {'ports': {port_dst, ...}, 'last_time': timestamp}}
-        self.udp_counts: dict[str, list[float]] = defaultdict(list) # {ip_src: [timestamp, ...]}
-        self.dns_counts: dict[str, list[float]] = defaultdict(list) # {ip_src: [timestamp, ...]} (Phase 4)
+        self.syn_counts: dict[str, list[float]] = defaultdict(list)  # {ip_src: [timestamp, ...]}
+        self.port_scan_history: dict[str, dict[str, Any]] = defaultdict(
+            lambda: {"ports": set(), "last_time": 0.0}
+        )  # {ip_src: {'ports': {port_dst, ...}, 'last_time': timestamp}}
+        self.udp_counts: dict[str, list[float]] = defaultdict(list)  # {ip_src: [timestamp, ...]}
+        self.dns_counts: dict[str, list[float]] = defaultdict(
+            list
+        )  # {ip_src: [timestamp, ...]} (Phase 4)
         # F-16 : les requetes TXT sont comptees a part (seuil dedie).
         self.dns_txt_counts: dict[str, list[float]] = defaultdict(list)
-        self.arp_mac_ip: dict[str, dict[str, float]] = {} # {ip_src: {mac_src: timestamp}}
+        self.arp_mac_ip: dict[str, dict[str, float]] = {}  # {ip_src: {mac_src: timestamp}}
         # Connexions pour detection de balisage C2 (Phase 4 D-4.4).
         # Cle : (src_ip, dest_ip, dest_port, proto) -> liste des timestamps.
-        self.beacon_connections: dict[tuple[str, str, int | None, str | None], list[float]] = defaultdict(list)
+        self.beacon_connections: dict[tuple[str, str, int | None, str | None], list[float]] = (
+            defaultdict(list)
+        )
 
         # --- R2 : nouvelles structures pour les 11 features ML ---
         # Flux 5-tuple pour connection_duration et unique_dst_ports_per_conn.
@@ -166,13 +160,17 @@ class DetectionEngine:
 
         # Structure de données pour la détection par comportement (ML)
         # Stocke les données agrégées pour la fenêtre ML
-        self.ml_features_window: dict[str, deque] = defaultdict(lambda: deque(maxlen=1000)) # {ip_src: deque([(timestamp, packet_size, is_syn, is_udp), ...])}
+        self.ml_features_window: dict[str, deque] = defaultdict(
+            lambda: deque(maxlen=1000)
+        )  # {ip_src: deque([(timestamp, packet_size, is_syn, is_udp), ...])}
         self.last_ml_check: dict[str, float] = defaultdict(float)
         # Cache du dernier score ML par IP : {ip_src: (timestamp_trafic, score)}.
         self.ml_score_cache: dict[str, tuple[float, float]] = {}
 
         # Structure pour éviter les alertes en double
-        self.recent_alerts: dict[tuple[str, str], float] = {} # {(ip_src, attack_type): last_alert_time}
+        self.recent_alerts: dict[tuple[str, str], float] = (
+            {}
+        )  # {(ip_src, attack_type): last_alert_time}
 
         # Dernier score de confiance ML (R4) et features associées, pour exposition ml_score vers le SOC.
         # None tant qu'aucune évaluation ML n'a produit une alerte (réinitialisé à chaque fenêtre ML).
@@ -193,7 +191,7 @@ class DetectionEngine:
     # ------------------------------------------------------------------ nettoyage périodique (P1)
 
     def _clean_history(self, history: dict[str, list[float]], window: int, now: float):
-        """ Nettoie les entrées trop anciennes dans l'historique.
+        """Nettoie les entrées trop anciennes dans l'historique.
 
         :param now: horodatage du paquet en cours d'analyse. Doit provenir de
             data['timestamp'] et jamais de time.time() : en rejeu de pcap c'est
@@ -225,23 +223,19 @@ class DetectionEngine:
         # dépasse la fenêtre de 10 secondes.
         for ip in list(self.port_scan_history.keys()):
             entry = self.port_scan_history[ip]
-            if now - entry.get('last_time', 0) > 10:
+            if now - entry.get("last_time", 0) > 10:
                 del self.port_scan_history[ip]
 
         # ARP : nettoyer les entrées de plus de 60 secondes.
         for ip in list(self.arp_mac_ip.keys()):
-            self.arp_mac_ip[ip] = {
-                mac: t for mac, t in self.arp_mac_ip[ip].items() if now - t < 60
-            }
+            self.arp_mac_ip[ip] = {mac: t for mac, t in self.arp_mac_ip[ip].items() if now - t < 60}
             if not self.arp_mac_ip[ip]:
                 del self.arp_mac_ip[ip]
 
         # Beaconing : conserver seulement les connexions récentes (24h).
         cutoff = now - 86400.0
         for key in list(self.beacon_connections.keys()):
-            self.beacon_connections[key] = [
-                t for t in self.beacon_connections[key] if t > cutoff
-            ]
+            self.beacon_connections[key] = [t for t in self.beacon_connections[key] if t > cutoff]
             if not self.beacon_connections[key]:
                 del self.beacon_connections[key]
 
@@ -300,9 +294,7 @@ class DetectionEngine:
         # Enregistrement du paquet dans la fenêtre de rate limiting
         self._rate_counts[ip_src].append(now)
         window_start = now - RATE_LIMIT_WINDOW
-        self._rate_counts[ip_src] = [
-            t for t in self._rate_counts[ip_src] if t > window_start
-        ]
+        self._rate_counts[ip_src] = [t for t in self._rate_counts[ip_src] if t > window_start]
 
         pps = len(self._rate_counts[ip_src]) / RATE_LIMIT_WINDOW
         if pps > RATE_LIMIT_PPS:
@@ -319,11 +311,11 @@ class DetectionEngine:
     # ------------------------------------------------------------------ détection par règles
 
     def _check_syn_flood(self, data: dict[str, Any]) -> tuple[bool, str, str]:
-        """ Détection de SYN Flood. """
-        if data['protocol'] == 'TCP' and data['tcp_flags'] == 'S':
-            ip_src = data['src_ip']
+        """Détection de SYN Flood."""
+        if data["protocol"] == "TCP" and data["tcp_flags"] == "S":
+            ip_src = data["src_ip"]
 
-            current_time = data['timestamp']
+            current_time = data["timestamp"]
             self.syn_counts[ip_src].append(current_time)
 
             # Nettoyage de l'historique sur une fenêtre de 5 secondes
@@ -332,43 +324,47 @@ class DetectionEngine:
             syn_count = len(self.syn_counts[ip_src])
 
             if syn_count >= SYN_FLOOD_THRESHOLD:
-                desc = (f"SYN Flood détecté ({syn_count} paquets SYN en 5s).\n"
-                        f"Explication: L'attaquant envoie une avalanche de requêtes de connexion (SYN) sans les terminer, "
-                        f"ce qui sature les ressources du serveur cible (DDoS).")
+                desc = (
+                    f"SYN Flood détecté ({syn_count} paquets SYN en 5s).\n"
+                    f"Explication: L'attaquant envoie une avalanche de requêtes de connexion (SYN) sans les terminer, "
+                    f"ce qui sature les ressources du serveur cible (DDoS)."
+                )
                 return True, desc, "High"
 
         return False, "Normal", "Info"
 
     def _check_port_scan(self, data: dict[str, Any]) -> tuple[bool, str, str]:
-        """ Détection de Port Scan. """
-        if data['protocol'] in ['TCP', 'UDP']:
-            ip_src = data['src_ip']
-            port_dst = data['dst_port']
+        """Détection de Port Scan."""
+        if data["protocol"] in ["TCP", "UDP"]:
+            ip_src = data["src_ip"]
+            port_dst = data["dst_port"]
 
-            current_time = data['timestamp']
+            current_time = data["timestamp"]
             history = self.port_scan_history[ip_src]
 
             # Si le dernier check est trop vieux, on réinitialise l'historique pour cette IP
-            if current_time - history['last_time'] > 10:
-                history['ports'] = set()
+            if current_time - history["last_time"] > 10:
+                history["ports"] = set()
 
-            history['ports'].add(port_dst)
-            history['last_time'] = current_time
+            history["ports"].add(port_dst)
+            history["last_time"] = current_time
 
-            if len(history['ports']) >= PORT_SCAN_THRESHOLD:
-                desc = (f"Scan de Ports détecté ({len(history['ports'])} ports différents en 10s).\n"
-                        f"Explication: Un attaquant tente de découvrir quels services sont ouverts sur votre machine "
-                        f"pour trouver une faille de sécurité potentielle.")
+            if len(history["ports"]) >= PORT_SCAN_THRESHOLD:
+                desc = (
+                    f"Scan de Ports détecté ({len(history['ports'])} ports différents en 10s).\n"
+                    f"Explication: Un attaquant tente de découvrir quels services sont ouverts sur votre machine "
+                    f"pour trouver une faille de sécurité potentielle."
+                )
                 return True, desc, "Medium"
 
         return False, "Normal", "Info"
 
     def _check_udp_flood(self, data: dict[str, Any]) -> tuple[bool, str, str]:
-        """ Détection de UDP Flood. """
-        if data['protocol'] == 'UDP':
-            ip_src = data['src_ip']
+        """Détection de UDP Flood."""
+        if data["protocol"] == "UDP":
+            ip_src = data["src_ip"]
 
-            current_time = data['timestamp']
+            current_time = data["timestamp"]
             self.udp_counts[ip_src].append(current_time)
 
             # Nettoyage de l'historique sur une fenêtre de 5 secondes
@@ -377,9 +373,11 @@ class DetectionEngine:
             udp_count = len(self.udp_counts[ip_src])
 
             if udp_count >= UDP_FLOOD_THRESHOLD:
-                desc = (f"UDP Flood détecté ({udp_count} paquets UDP en 5s).\n"
-                        f"Explication: Envoi massif de paquets UDP pour saturer la bande passante et "
-                        f"forcer le système à répondre par des messages d'erreur ICMP, ralentissant tout le réseau.")
+                desc = (
+                    f"UDP Flood détecté ({udp_count} paquets UDP en 5s).\n"
+                    f"Explication: Envoi massif de paquets UDP pour saturer la bande passante et "
+                    f"forcer le système à répondre par des messages d'erreur ICMP, ralentissant tout le réseau."
+                )
                 return True, desc, "High"
 
         return False, "Normal", "Info"
@@ -433,15 +431,15 @@ class DetectionEngine:
         Détection d'ARP Spoofing améliorée.
         Vérifie les changements MAC pour une IP donnée et détecte les réponses non sollicitées.
         """
-        if data['protocol'] == 'ARP' and 'src_mac' in data:
-            ip_src = data['src_ip']
-            mac_src = data['src_mac']
+        if data["protocol"] == "ARP" and "src_mac" in data:
+            ip_src = data["src_ip"]
+            mac_src = data["src_mac"]
 
             # On ignore les adresses non spécifiées
             if ip_src == "0.0.0.0" or mac_src == "00:00:00:00:00:00":
                 return False, "Normal", "Info"
 
-            current_time = data['timestamp']
+            current_time = data["timestamp"]
 
             if ip_src not in self.arp_mac_ip:
                 self.arp_mac_ip[ip_src] = {mac_src: current_time}
@@ -453,10 +451,12 @@ class DetectionEngine:
                     self.arp_mac_ip[ip_src][mac_src] = current_time
 
                     if len(self.arp_mac_ip[ip_src]) >= ARP_SPOOFING_THRESHOLD:
-                        desc = (f"ARP Spoofing détecté (L'IP {ip_src} change de MAC trop souvent).\n"
-                                f"Anciennes MAC: {old_macs} -> Nouvelle: {mac_src}.\n"
-                                f"Explication: Une machine usurpe l'identité d'une autre (ex: votre box) pour "
-                                f"intercepter votre trafic (Attaque Man-In-The-Middle).")
+                        desc = (
+                            f"ARP Spoofing détecté (L'IP {ip_src} change de MAC trop souvent).\n"
+                            f"Anciennes MAC: {old_macs} -> Nouvelle: {mac_src}.\n"
+                            f"Explication: Une machine usurpe l'identité d'une autre (ex: votre box) pour "
+                            f"intercepter votre trafic (Attaque Man-In-The-Middle)."
+                        )
                         return True, desc, "Critical"
                 else:
                     # Mise à jour du timestamp pour la MAC existante
@@ -514,9 +514,7 @@ class DetectionEngine:
             ip_src = str(data.get("src_ip", "") or "")
             now = float(data.get("timestamp", 0.0) or 0.0)
             cutoff = now - 60.0
-            self.dns_txt_counts[ip_src] = [
-                t for t in self.dns_txt_counts[ip_src] if t > cutoff
-            ]
+            self.dns_txt_counts[ip_src] = [t for t in self.dns_txt_counts[ip_src] if t > cutoff]
             self.dns_txt_counts[ip_src].append(now)
             txt_count = len(self.dns_txt_counts[ip_src])
             txt_flood = txt_count >= DNS_TUNNELING_TXT_THRESHOLD
@@ -525,9 +523,7 @@ class DetectionEngine:
 
         # F-16 : le domaine est interpolé dans ids.log et la GUI ; retirer le
         # séparateur '|' et les caractères de contrôle évite l'injection.
-        query = "".join(
-            ch for ch in raw_query if ch not in "|\r\n\t" and ord(ch) >= 32
-        )[:120]
+        query = "".join(ch for ch in raw_query if ch not in "|\r\n\t" and ord(ch) >= 32)[:120]
         ip_src = str(data.get("src_ip", "N/A") or "N/A")
         reason = (
             f"{txt_count} requetes TXT en 60s"
@@ -571,10 +567,7 @@ class DetectionEngine:
             return False, "Normal", "Info"
 
         # Calculer les intervalles entre connexions consecutives.
-        intervals = [
-            timestamps[i] - timestamps[i - 1]
-            for i in range(1, len(timestamps))
-        ]
+        intervals = [timestamps[i] - timestamps[i - 1] for i in range(1, len(timestamps))]
         intervals = [iv for iv in intervals if BEACON_MIN_INTERVAL <= iv <= BEACON_MAX_INTERVAL]
         if len(intervals) < BEACON_MIN_CONNECTIONS - 1:
             return False, "Normal", "Info"
@@ -583,7 +576,7 @@ class DetectionEngine:
         if mean_iv <= 0:
             return False, "Normal", "Info"
         variance = sum((iv - mean_iv) ** 2 for iv in intervals) / len(intervals)
-        std_iv = variance ** 0.5
+        std_iv = variance**0.5
         cv = std_iv / mean_iv
 
         if cv <= BEACON_CV_TOLERANCE:
@@ -622,10 +615,7 @@ class DetectionEngine:
         if len(timestamps) < BEACON_MIN_CONNECTIONS:
             return False, "Normal", "Info"
 
-        intervals = [
-            timestamps[i] - timestamps[i - 1]
-            for i in range(1, len(timestamps))
-        ]
+        intervals = [timestamps[i] - timestamps[i - 1] for i in range(1, len(timestamps))]
         intervals = [iv for iv in intervals if BEACON_MIN_INTERVAL <= iv <= BEACON_MAX_INTERVAL]
         if len(intervals) < BEACON_MIN_CONNECTIONS - 1:
             return False, "Normal", "Info"
@@ -634,7 +624,7 @@ class DetectionEngine:
         if mean_iv <= 0:
             return False, "Normal", "Info"
         variance = sum((iv - mean_iv) ** 2 for iv in intervals) / len(intervals)
-        std_iv = variance ** 0.5
+        std_iv = variance**0.5
         cv = std_iv / mean_iv
 
         features = [
@@ -681,7 +671,7 @@ class DetectionEngine:
                     extended = list(item) + [0]
                     window_data.append(tuple(extended))
                 else:
-                    extended = list(item) + ['N/A'] * (10 - len(item))
+                    extended = list(item) + ["N/A"] * (10 - len(item))
                     window_data.append(tuple(extended))
 
         if not window_data:
@@ -692,9 +682,9 @@ class DetectionEngine:
         syn_counts = sum(d[2] for d in window_data)
         udp_counts = sum(d[3] for d in window_data)
         icmp_counts = sum(d[9] for d in window_data if isinstance(d[9], (int, float)))
-        dst_ports = {d[4] for d in window_data if d[4] != 'N/A'}
-        dst_ips = {d[5] for d in window_data if d[5] != 'N/A'}
-        src_ports = {d[6] for d in window_data if d[6] != 'N/A'}
+        dst_ports = {d[4] for d in window_data if d[4] != "N/A"}
+        dst_ips = {d[5] for d in window_data if d[5] != "N/A"}
+        src_ports = {d[6] for d in window_data if d[6] != "N/A"}
 
         # Calcul du taux de paquets (packets/seconde)
         time_span = max(timestamps) - min(timestamps) if len(timestamps) > 1 else 1
@@ -703,16 +693,14 @@ class DetectionEngine:
         # Intervalle moyen entre paquets
         if len(timestamps) > 1:
             sorted_ts = sorted(timestamps)
-            intervals = [
-                sorted_ts[i] - sorted_ts[i - 1]
-                for i in range(1, len(sorted_ts))
-            ]
+            intervals = [sorted_ts[i] - sorted_ts[i - 1] for i in range(1, len(sorted_ts))]
             time_between_packets = sum(intervals) / len(intervals)
         else:
             time_between_packets = 0.0
 
         # Heure de la journée (0-23)
         import datetime
+
         hour_of_day = float(datetime.datetime.fromtimestamp(current_time).hour)
 
         unique_ports = len(dst_ports)
@@ -737,7 +725,7 @@ class DetectionEngine:
             pkt_size = d[1] if isinstance(d[1], (int, float)) else 0
             flags = d[7]
             header_len = 20  # en-tête IP
-            if isinstance(flags, str) and flags != 'N/A':
+            if isinstance(flags, str) and flags != "N/A":
                 header_len += 20  # en-tête TCP approximatif (sans options)
             payload_sizes.append(max(0, pkt_size - header_len))
         payload_size_avg = sum(payload_sizes) / len(payload_sizes) if payload_sizes else 0.0
@@ -751,7 +739,9 @@ class DetectionEngine:
         for key, (_first_ts, _last_ts, ports) in self.flow_states.items():
             if key[0] == ip_src:
                 ports_per_conn.append(len(ports))
-        unique_dst_ports_per_conn = sum(ports_per_conn) / len(ports_per_conn) if ports_per_conn else 0.0
+        unique_dst_ports_per_conn = (
+            sum(ports_per_conn) / len(ports_per_conn) if ports_per_conn else 0.0
+        )
 
         # 12. Nombre de paquets ICMP dans la fenêtre
         icmp_count = float(icmp_counts)
@@ -766,21 +756,21 @@ class DetectionEngine:
         # historiquement en position 4 ici alors que le modele l'attend en
         # position 11 : decalage corrige pour eviter des predictions fausses.
         return [
-            packet_rate,                    # 0
-            unique_ports,                   # 1
-            syn_counts,                     # 2
-            udp_counts,                     # 3
-            packet_size_avg,                # 4
-            unique_dst_ips,                 # 5
-            connection_duration,            # 6
-            tcp_flags_variety,              # 7
-            payload_size_avg,               # 8
-            bytes_in_out_ratio,             # 9
-            unique_dst_ports_per_conn,      # 10
-            icmp_count,                     # 11
-            src_port_variety,               # 12
-            time_between_packets,           # 13
-            hour_of_day,                    # 14
+            packet_rate,  # 0
+            unique_ports,  # 1
+            syn_counts,  # 2
+            udp_counts,  # 3
+            packet_size_avg,  # 4
+            unique_dst_ips,  # 5
+            connection_duration,  # 6
+            tcp_flags_variety,  # 7
+            payload_size_avg,  # 8
+            bytes_in_out_ratio,  # 9
+            unique_dst_ports_per_conn,  # 10
+            icmp_count,  # 11
+            src_port_variety,  # 12
+            time_between_packets,  # 13
+            hour_of_day,  # 14
         ]
 
     def _check_ml_anomaly(
@@ -789,7 +779,7 @@ class DetectionEngine:
         include_explanation: bool = True,
         score_only: bool = False,
     ) -> tuple[bool, str, str]:
-        """ Détection d'anomalie via Machine Learning avec seuil de confiance (R4).
+        """Détection d'anomalie via Machine Learning avec seuil de confiance (R4).
 
         Utilise predict_with_confidence() pour obtenir (classe, proba).
         Si proba < ML_CONFIDENCE_THRESHold : pas d'alerte, trace "incertain".
@@ -803,8 +793,8 @@ class DetectionEngine:
         mis en cache pendant ``ML_SCORE_TTL`` secondes de trafic. La détection
         d'alertes ML complète n'est jamais court-circuitée par ce cache.
         """
-        ip_src = data['src_ip']
-        now = data['timestamp']
+        ip_src = data["src_ip"]
+        now = data["timestamp"]
 
         # Le score déjà calculé pour cette IP reste affichable entre deux
         # inférences : la colonne « Score ML » est ainsi renseignée même pour
@@ -814,33 +804,35 @@ class DetectionEngine:
             self.last_ml_score = cached[1]
 
         # Mise à jour de la fenêtre de données ML
-        is_syn = 1 if data['protocol'] == 'TCP' and data['tcp_flags'] == 'S' else 0
-        is_udp = 1 if data['protocol'] == 'UDP' else 0
-        dst_port = data.get('dst_port', 'N/A')
-        dst_ip = data.get('dst_ip', 'N/A')
+        is_syn = 1 if data["protocol"] == "TCP" and data["tcp_flags"] == "S" else 0
+        is_udp = 1 if data["protocol"] == "UDP" else 0
+        dst_port = data.get("dst_port", "N/A")
+        dst_ip = data.get("dst_ip", "N/A")
 
         # R2 : enrichissement des données stockées pour le calcul des 11 features.
-        src_port = data.get('src_port', 'N/A')
-        tcp_flags = data.get('tcp_flags', 'N/A')
-        protocol = data.get('protocol', 'UNKNOWN')
+        src_port = data.get("src_port", "N/A")
+        tcp_flags = data.get("tcp_flags", "N/A")
+        protocol = data.get("protocol", "UNKNOWN")
         flow_key = (ip_src, src_port, dst_ip, dst_port, protocol)
 
-        self.ml_features_window[ip_src].append((
-            now,
-            data['packet_size'],
-            is_syn,
-            is_udp,
-            dst_port,
-            dst_ip,
-            src_port,
-            tcp_flags,
-            flow_key,
-            1 if data.get('protocol') == 'ICMP' else 0,  # icmp_flag (index 9)
-        ))
+        self.ml_features_window[ip_src].append(
+            (
+                now,
+                data["packet_size"],
+                is_syn,
+                is_udp,
+                dst_port,
+                dst_ip,
+                src_port,
+                tcp_flags,
+                flow_key,
+                1 if data.get("protocol") == "ICMP" else 0,  # icmp_flag (index 9)
+            )
+        )
 
         # R2 : mise à jour des structures persistantes par IP / flux.
         try:
-            pkt_size = int(data.get('packet_size', 0))
+            pkt_size = int(data.get("packet_size", 0))
         except (ValueError, TypeError):
             pkt_size = 0
         # Octets émis par la source
@@ -853,10 +845,14 @@ class DetectionEngine:
             self.flags_by_ip[ip_src].add(str(tcp_flags))
         # État du flux 5-tuple (premier/dernier ts, ports dst uniques)
         if flow_key not in self.flow_states:
-            self.flow_states[flow_key] = (now, now, {dst_port} if dst_port != 'N/A' else set())
+            self.flow_states[flow_key] = (now, now, {dst_port} if dst_port != "N/A" else set())
         else:
             first_ts, last_ts, ports = self.flow_states[flow_key]
-            self.flow_states[flow_key] = (first_ts, now, ports | ({dst_port} if dst_port != 'N/A' else set()))
+            self.flow_states[flow_key] = (
+                first_ts,
+                now,
+                ports | ({dst_port} if dst_port != "N/A" else set()),
+            )
 
         # Vérification ML toutes les 1 seconde par IP source
         current_time = now
@@ -867,11 +863,7 @@ class DetectionEngine:
             # relancer une inférence coûteuse (~114 ms). Le cache ne concerne
             # que l'affichage ; l'évaluation complète (score_only=False)
             # continue de détecter les alertes ML à chaque seconde.
-            if (
-                score_only
-                and cached is not None
-                and current_time - cached[0] < ML_SCORE_TTL
-            ):
+            if score_only and cached is not None and current_time - cached[0] < ML_SCORE_TTL:
                 self.last_ml_score = cached[1]
                 return False, "Normal", "Info"
 
@@ -888,8 +880,8 @@ class DetectionEngine:
             if self.ml_ensemble.is_trained:
                 # Explications SHAP calculees uniquement si alerte confirmee (temps reel).
                 if include_explanation:
-                    prediction, proba, shap_contrib = (
-                        self.ml_ensemble.predict_with_explanation(features)
+                    prediction, proba, shap_contrib = self.ml_ensemble.predict_with_explanation(
+                        features
                     )
                 else:
                     prediction, proba = self.ml_ensemble.predict_with_confidence(features)
@@ -957,9 +949,8 @@ class DetectionEngine:
                         "Alerte ML confirmée avec explications SHAP.",
                         ip_src=ip_src,
                         ml_score=round(proba, 4),
-                        shap_top5=shap_contrib and {
-                            k: round(v, 4) for k, v in list(shap_contrib.items())[:5]
-                        },
+                        shap_top5=shap_contrib
+                        and {k: round(v, 4) for k, v in list(shap_contrib.items())[:5]},
                     )
                     return True, desc, "High"
 
@@ -973,8 +964,8 @@ class DetectionEngine:
         :param data: Les données extraites du paquet.
         :return: Tuple (type_attaque, decision, severity)
         """
-        ip_src = data.get('src_ip')
-        now = data['timestamp']
+        ip_src = data.get("src_ip")
+        now = data["timestamp"]
 
         # 0. Ignorer le trafic Loopback (Auto-blocage)
         if ip_src == "127.0.0.1" or ip_src == "::1":
@@ -982,12 +973,12 @@ class DetectionEngine:
 
         # 1. Vérification blacklist — IP déjà bloquée signalée immédiatement,
         # avant toute règle de détection (évite de rejouer les compteurs).
-        if ip_src and ip_src != 'N/A' and self.prevention.is_blocked(ip_src):
+        if ip_src and ip_src != "N/A" and self.prevention.is_blocked(ip_src):
             return "BLOCKED", "drop", "Critical"
 
         # --- P1 : rate limiting par IP source ---
         # Ignorer les paquets d'une IP en surrégime pour protéger le CPU.
-        if ip_src and ip_src != 'N/A':
+        if ip_src and ip_src != "N/A":
             if self._is_rate_limited(ip_src, now):
                 return "RATE_LIMITED", "drop", "Low"
 
@@ -998,10 +989,8 @@ class DetectionEngine:
         # restent évaluées en 3. avec une inférence complète.
         self.last_ml_score = None
         ml_result: tuple[bool, str, str] = (False, "Normal", "Info")
-        if ip_src and ip_src != 'N/A' and self.ml_ensemble.is_trained:
-            ml_result = self._check_ml_anomaly(
-                data, include_explanation=False, score_only=True
-            )
+        if ip_src and ip_src != "N/A" and self.ml_ensemble.is_trained:
+            ml_result = self._check_ml_anomaly(data, include_explanation=False, score_only=True)
 
         # 2. Détection périodique du nettoyage des historiques
         if self._should_cleanup(now):
@@ -1031,7 +1020,9 @@ class DetectionEngine:
             if is_attack and attack_type != "BLOCKED (Pre-check)":
                 # Garder la détection la plus sévère
                 sev_rank = {"Info": 0, "Low": 1, "Medium": 2, "High": 3, "Critical": 4}
-                if best_detection is None or sev_rank.get(severity, 0) > sev_rank.get(best_detection[2], 0):
+                if best_detection is None or sev_rank.get(severity, 0) > sev_rank.get(
+                    best_detection[2], 0
+                ):
                     best_detection = (is_attack, attack_type, severity)
 
         if best_detection:
@@ -1044,12 +1035,10 @@ class DetectionEngine:
         # 3. Détection par Comportement (ML) — résultat déjà calculé en 1.5.
         # SHAP n'est calculé que maintenant, uniquement pour une alerte ML
         # confirmée (l'évaluation initiale ne fait que produire le score).
-        if ip_src and ip_src != 'N/A' and ml_result[0]:
+        if ip_src and ip_src != "N/A" and ml_result[0]:
             is_attack, attack_type, severity = ml_result
             if is_attack:
-                shap_contrib = self.ml_ensemble.explain_with_shap(
-                    self.last_ml_features or []
-                )
+                shap_contrib = self.ml_ensemble.explain_with_shap(self.last_ml_features or [])
                 if shap_contrib:
                     attack_type += _format_shap_contributions(shap_contrib)
                 if self._should_alert(ip_src, attack_type, now):
@@ -1070,29 +1059,33 @@ class DetectionEngine:
         """
         current_time = now
         # On extrait le type d'attaque simplifié pour le cooldown (sans les détails variables)
-        simple_type = attack_type.split('(')[0].strip()
+        simple_type = attack_type.split("(")[0].strip()
         key = (ip_src, simple_type)
 
         if key in self.recent_alerts:
             last_time = self.recent_alerts[key]
             if current_time - last_time < ALERT_COOLDOWN:
-                return False # Cooldown actif
+                return False  # Cooldown actif
 
         # Mise à jour du timestamp du dernier envoi
         self.recent_alerts[key] = current_time
 
         # Nettoyage optionnel des anciennes entrées du dictionnaire (pour éviter une fuite mémoire à long terme)
         if len(self.recent_alerts) > 1000:
-            self.recent_alerts = {k: v for k, v in self.recent_alerts.items() if current_time - v < ALERT_COOLDOWN}
+            self.recent_alerts = {
+                k: v for k, v in self.recent_alerts.items() if current_time - v < ALERT_COOLDOWN
+            }
 
         return True
 
-    def _handle_attack(self, ip_src: str, attack_type: str, severity: str, data: dict[str, Any] | None = None) -> str:
+    def _handle_attack(
+        self, ip_src: str, attack_type: str, severity: str, data: dict[str, Any] | None = None
+    ) -> str:
         """
         Gère l'action à prendre en cas de détection d'attaque.
         Désormais, retourne 'block' pour les risques élevés, et 'ask' pour les risques moyens.
         """
-        if ip_src and ip_src != 'N/A':
+        if ip_src and ip_src != "N/A":
             if severity in ["Critical", "High"]:
                 # Blocage automatique pour les menaces critiques ou élevées
                 return "block"
@@ -1104,8 +1097,9 @@ class DetectionEngine:
         else:
             return "alert"
 
+
 # Exemple d'utilisation (pour les tests)
-if __name__ == '__main__':
+if __name__ == "__main__":
     # Les tests réels nécessitent les autres modules et un environnement de capture
     print("Ce module est conçu pour être intégré aux autres composants.")
     print("Veuillez exécuter main.py pour un test complet.")

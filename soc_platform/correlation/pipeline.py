@@ -36,6 +36,7 @@ def severity_meets_threshold(severity: str | None, min_severity: str = "High") -
     minimum = _SEVERITY_RANK.get(str(min_severity or "High").lower(), 3)
     return sev >= minimum
 
+
 PersistFn = Callable[[list[dict]], Awaitable[int]]
 AlertPersistFn = Callable[[dict], Awaitable[int]]
 IncidentSink = Callable[[FiredAlert], Awaitable[int | None]]
@@ -98,24 +99,26 @@ class Pipeline:
         # lisible via GET /alerts et le dashboard.
         if self._alert_persist is not None:
             try:
-                await self._alert_persist({
-                    "agent_id": alert.agent_id,
-                    "attack_type": alert.attack_type,
-                    "severity": alert.severity,
-                    "source_ip": alert.source_ip,
-                    "dest_ip": alert.dest_ip,
-                    "rule_id": alert.rule_id,
-                    "message": alert.message,
-                    "decision": "monitor",
-                    "blocked": False,
-                    "ts": alert.first_seen,
-                    "incident_id": incident_id,
-                    "phase": alert.phase,
-                    "mitre_technique": alert.mitre[0] if alert.mitre else None,
-                    # Migration 0007 : conserve toutes les techniques sans
-                    # modifier la colonne historique ni le moteur de corrélation.
-                    "mitre_techniques": list(alert.mitre) if alert.mitre else [],
-                })
+                await self._alert_persist(
+                    {
+                        "agent_id": alert.agent_id,
+                        "attack_type": alert.attack_type,
+                        "severity": alert.severity,
+                        "source_ip": alert.source_ip,
+                        "dest_ip": alert.dest_ip,
+                        "rule_id": alert.rule_id,
+                        "message": alert.message,
+                        "decision": "monitor",
+                        "blocked": False,
+                        "ts": alert.first_seen,
+                        "incident_id": incident_id,
+                        "phase": alert.phase,
+                        "mitre_technique": alert.mitre[0] if alert.mitre else None,
+                        # Migration 0007 : conserve toutes les techniques sans
+                        # modifier la colonne historique ni le moteur de corrélation.
+                        "mitre_techniques": list(alert.mitre) if alert.mitre else [],
+                    }
+                )
             except Exception:  # noqa: BLE001 - l'alerte est deja traitee, on ne bloque pas
                 logger.exception("impossible de persister l'alerte %s", alert.rule_id)
 

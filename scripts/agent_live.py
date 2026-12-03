@@ -57,14 +57,11 @@ from agent.prevention import PreventionSystem  # noqa: E402
 from agent.sniffing import PacketSniffer  # noqa: E402
 from agent.soc_reporter import SocReporter  # noqa: E402
 
-
 # --------------------------------------------------------------------------- Logging JSON structure
 
 _logger = logging.getLogger("agent-live")
 _handler = logging.StreamHandler(sys.stdout)
-_handler.setFormatter(logging.Formatter(
-    "%(asctime)s %(levelname)s %(name)s %(message)s"
-))
+_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
 _logger.addHandler(_handler)
 _logger.setLevel(logging.INFO)
 
@@ -77,6 +74,7 @@ def log(level: int, msg: str, **extra: Any) -> None:
 
 
 # --------------------------------------------------------------------------- Configuration
+
 
 @dataclass
 class AgentLiveConfig:
@@ -97,12 +95,14 @@ class AgentLiveConfig:
         soc_key: str,
         interface: str | None,
         report: bool,
-    ) -> "AgentLiveConfig":
+    ) -> AgentLiveConfig:
         api_key = soc_key or os.environ.get("SOC_API_KEY", "")
         if not api_key:
-            log(logging.CRITICAL,
+            log(
+                logging.CRITICAL,
                 "SOC_API_KEY manquante : refus de demarrer (fail-fast).",
-                agent_id=agent_id or os.environ.get("AGENT_ID", "agent-live-1"))
+                agent_id=agent_id or os.environ.get("AGENT_ID", "agent-live-1"),
+            )
             raise SystemExit(2)
 
         return cls(
@@ -115,6 +115,7 @@ class AgentLiveConfig:
 
 
 # --------------------------------------------------------------------------- Agent live
+
 
 class AgentLive:
     """Orchestre la capture live, la detection et la remonte SOC."""
@@ -147,9 +148,7 @@ class AgentLive:
                         ml_dataset_path,
                         agent_id=config.agent_id,
                     )
-                    raise FileNotFoundError(
-                        f"Dataset ML introuvable : {ml_dataset_path}"
-                    )
+                    raise FileNotFoundError(f"Dataset ML introuvable : {ml_dataset_path}")
                 log(
                     logging.INFO,
                     "Entrainement du modele ML sur dataset reel.",
@@ -203,8 +202,8 @@ class AgentLive:
           raw / mode promiscuous.
         * Windows : Npcap doit etre installe en mode WinPcap-compatible.
         """
-        import platform
         import ctypes
+        import platform
 
         system = platform.system().lower()
 
@@ -213,13 +212,10 @@ class AgentLive:
                 if ctypes.CDLL("libc.so.6").geteuid() != 0:
                     log(
                         logging.CRITICAL,
-                        "Droits root requis pour la capture live sur Linux. "
-                        "Lancer avec sudo.",
+                        "Droits root requis pour la capture live sur Linux. " "Lancer avec sudo.",
                         agent_id=self.config.agent_id,
                     )
-                    raise PermissionError(
-                        "Capture live sur Linux requiert les droits root (sudo)."
-                    )
+                    raise PermissionError("Capture live sur Linux requiert les droits root (sudo).")
             except OSError:
                 # libc introuvable : on ne peut pas verifier, on avertit seulement
                 log(
@@ -264,8 +260,12 @@ class AgentLive:
         try:
             attack_type, decision, severity = self.detection_engine.analyze_packet(packet, data)
         except Exception as exc:  # noqa: BLE001 - log explicite requis
-            log(logging.ERROR, "Erreur lors de l'analyse du paquet",
-                agent_id=self.config.agent_id, error=str(exc))
+            log(
+                logging.ERROR,
+                "Erreur lors de l'analyse du paquet",
+                agent_id=self.config.agent_id,
+                error=str(exc),
+            )
             return
 
         if decision != "monitor" or "Normal" not in str(attack_type):
@@ -282,7 +282,7 @@ class AgentLive:
         """Gere une detection : log, blocage si necessaire, remonte SOC."""
         try:
             # Blocage automatique pour les menaces elevées
-            if decision == "block" and ip_src and ip_src != 'N/A':
+            if decision == "block" and ip_src and ip_src != "N/A":
                 self.prevention_system.block_ip(ip_src)
 
             # Log de l'evenement
@@ -316,8 +316,12 @@ class AgentLive:
                 self.detections_dropped += 1
 
         except Exception as exc:  # noqa: BLE001 - log explicite requis
-            log(logging.ERROR, "Erreur lors du traitement de la detection",
-                agent_id=self.config.agent_id, error=str(exc))
+            log(
+                logging.ERROR,
+                "Erreur lors du traitement de la detection",
+                agent_id=self.config.agent_id,
+                error=str(exc),
+            )
 
     def _flush_buffer(self) -> None:
         """Envoie le tampon de détections en une seule requête HTTP."""
@@ -336,8 +340,12 @@ class AgentLive:
             else:
                 self.detections_dropped += len(buffer) - accepted
         except Exception as exc:  # noqa: BLE001 - meilleur effort
-            log(logging.WARNING, "Echec de la remise du lot SOC",
-                agent_id=self.config.agent_id, error=str(exc))
+            log(
+                logging.WARNING,
+                "Echec de la remise du lot SOC",
+                agent_id=self.config.agent_id,
+                error=str(exc),
+            )
             self.detections_dropped += len(buffer)
         finally:
             self._last_flush = time.time()
@@ -354,8 +362,12 @@ class AgentLive:
             except queue.Empty:
                 pass
             except Exception as exc:  # noqa: BLE001 - log explicite requis
-                log(logging.ERROR, "Erreur dans la boucle d'analyse",
-                    agent_id=self.config.agent_id, error=str(exc))
+                log(
+                    logging.ERROR,
+                    "Erreur dans la boucle d'analyse",
+                    agent_id=self.config.agent_id,
+                    error=str(exc),
+                )
                 time.sleep(1)
 
             # Vidange périodique du tampon même si le trafic est faible.
@@ -367,11 +379,14 @@ class AgentLive:
 
     def start(self) -> None:
         """Demarre la capture live et l'analyse."""
-        log(logging.INFO, "Demarrage de l'agent live",
+        log(
+            logging.INFO,
+            "Demarrage de l'agent live",
             agent_id=self.config.agent_id,
             interface=self.config.interface or "defaut",
             soc_url=self.config.soc_api_url,
-            report=self.config.enable_report)
+            report=self.config.enable_report,
+        )
 
         self.sniffer = PacketSniffer(
             packet_queue=self.packet_queue,
@@ -384,11 +399,14 @@ class AgentLive:
 
     def stop(self) -> None:
         """Arrete la capture et l'analyse."""
-        log(logging.INFO, "Arret de l'agent live",
+        log(
+            logging.INFO,
+            "Arret de l'agent live",
             agent_id=self.config.agent_id,
             packets=self.packets_processed,
             detections_reported=self.detections_reported,
-            detections_dropped=self.detections_dropped)
+            detections_dropped=self.detections_dropped,
+        )
         self.stop_event.set()
         if self.sniffer is not None:
             self.sniffer.stop()
@@ -413,6 +431,7 @@ class AgentLive:
 
 
 # --------------------------------------------------------------------------- CLI
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -461,11 +480,14 @@ def main() -> None:
     except SystemExit:
         raise
 
-    log(logging.INFO, "Configuration chargee",
+    log(
+        logging.INFO,
+        "Configuration chargee",
         agent_id=config.agent_id,
         soc_api_url=config.soc_api_url,
         interface=config.interface,
-        report=config.enable_report)
+        report=config.enable_report,
+    )
 
     agent = AgentLive(config)
     raise SystemExit(agent.run())

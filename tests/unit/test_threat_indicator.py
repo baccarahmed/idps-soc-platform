@@ -32,8 +32,17 @@ def test_no_pressure_gives_faible_score():
 @pytest.mark.parametrize(
     ("signals", "previous"),
     [
-        (_signals(severity=0.8, threat_intelligence=1.0, ml=0.6,
-                  critical_assets=0.4, lateral_movement=0.2, mitre_breadth=0.5), 50.0),
+        (
+            _signals(
+                severity=0.8,
+                threat_intelligence=1.0,
+                ml=0.6,
+                critical_assets=0.4,
+                lateral_movement=0.2,
+                mitre_breadth=0.5,
+            ),
+            50.0,
+        ),
         (_signals(**{key: 1.0 for key, *_ in FACTOR_SPECS}), 0.0),  # bornage à 100
         (_signals(), 100.0),  # bornage à 0
         (_signals(threat_intelligence=None, ml=None), None),
@@ -49,9 +58,14 @@ def test_factor_contributions_always_sum_to_score(signals, previous):
 
 def test_missing_ti_and_ml_are_neutral_and_reduce_confidence():
     result = compute_threat_indicator(
-        _signals(severity=1.0, critical_assets=1.0,
-                 lateral_movement=1.0, mitre_breadth=1.0,
-                 threat_intelligence=None, ml=None)
+        _signals(
+            severity=1.0,
+            critical_assets=1.0,
+            lateral_movement=1.0,
+            mitre_breadth=1.0,
+            threat_intelligence=None,
+            ml=None,
+        )
     )
     by_key = {factor["key"]: factor for factor in result["factors"]}
     assert by_key["threat_intelligence"]["contribution"] == 10.0  # 0,5 × 20
@@ -85,10 +99,14 @@ def test_trend_is_signed_capped_and_absent_without_previous_window():
         (_signals(severity=0.834), "modere"),  # 25,0
         (_signals(severity=1.0, threat_intelligence=0.997), "modere"),  # 49,9
         (_signals(severity=1.0, threat_intelligence=1.0), "eleve"),  # 50,0
-        (_signals(severity=1.0, threat_intelligence=1.0, ml=1.0,
-                  critical_assets=0.663), "eleve"),  # 74,9
-        (_signals(severity=1.0, threat_intelligence=1.0, ml=1.0,
-                  critical_assets=0.667), "critique"),  # 75,0
+        (
+            _signals(severity=1.0, threat_intelligence=1.0, ml=1.0, critical_assets=0.663),
+            "eleve",
+        ),  # 74,9
+        (
+            _signals(severity=1.0, threat_intelligence=1.0, ml=1.0, critical_assets=0.667),
+            "critique",
+        ),  # 75,0
     ],
 )
 def test_level_thresholds(signals, expected_level):
@@ -96,8 +114,9 @@ def test_level_thresholds(signals, expected_level):
 
 
 def test_invalid_values_are_clamped_and_result_is_deterministic():
-    signals = _signals(severity=float("nan"), threat_intelligence="abc",
-                       ml=42.0, critical_assets=-3.0)
+    signals = _signals(
+        severity=float("nan"), threat_intelligence="abc", ml=42.0, critical_assets=-3.0
+    )
     first = compute_threat_indicator(signals, window_hours=48)
     assert first == compute_threat_indicator(signals, window_hours=48)
     by_key = {factor["key"]: factor for factor in first["factors"]}

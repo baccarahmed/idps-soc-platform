@@ -104,9 +104,7 @@ async def serve_udp(
             logger.warning("erreur UDP syslog: %s", exc)
 
     loop = asyncio.get_running_loop()
-    transport, _ = await loop.create_datagram_endpoint(
-        _DatagramProtocol, local_addr=(host, port)
-    )
+    transport, _ = await loop.create_datagram_endpoint(_DatagramProtocol, local_addr=(host, port))
     logger.info("collecteur syslog UDP sur %s:%s", host, port)
     await asyncio.Event().wait()
 
@@ -165,9 +163,7 @@ def _handle(
     trusted_networks = _parse_trusted_hosts(settings.syslog_trusted_hosts)
 
     if not _is_trusted_host(source_ip, trusted_networks):
-        logger.warning(
-            "syslog rejet : IP source non autorisee : %s", source_ip or "inconnue"
-        )
+        logger.warning("syslog rejet : IP source non autorisee : %s", source_ip or "inconnue")
         return
 
     try:

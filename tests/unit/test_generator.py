@@ -43,7 +43,9 @@ def test_event_count_and_structure():
 
 def test_first_burst_triggers_rule_within_window():
     def _stamp(value: str) -> float:
-        return NormalizedEvent.model_validate({"agent_id": "a", "timestamp": value}).timestamp.timestamp()
+        return NormalizedEvent.model_validate(
+            {"agent_id": "a", "timestamp": value}
+        ).timestamp.timestamp()
 
     events = sorted(_events(), key=lambda e: _stamp(e["timestamp"]))
     fail = [e for e in events if e["event_type"] == "ssh_auth_failure"]

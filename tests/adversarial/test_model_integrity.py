@@ -7,7 +7,6 @@ lève ValueError("Intégrité du modèle ML compromise") et refuse le chargement
 from __future__ import annotations
 
 import os
-import tempfile
 from pathlib import Path
 
 import joblib
@@ -35,7 +34,6 @@ def _train_and_save_model(tmp_path: Path) -> tuple[Path, Path]:
     joblib.dump(model, model_file)
 
     # Générer l'empreinte HMAC avec la clé par défaut (utilisée par _hmac_key).
-    from agent.ml_model import MLModel as _MM
 
     tmp_model = MLModel.__new__(MLModel)
     tmp_model.MODEL_FILE = str(model_file)

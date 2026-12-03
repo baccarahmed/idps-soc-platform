@@ -6,13 +6,13 @@ quel que soit la valeur de APP_ENV, et qu'il est HttpOnly et SameSite=lax.
 
 from __future__ import annotations
 
+import hmac
 import os
 
 import pytest
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
-import hmac
 
 
 def _build_app(app_env: str = "development") -> FastAPI:

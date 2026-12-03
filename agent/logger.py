@@ -47,16 +47,18 @@ class Logger:
         Initialise le logger.
         """
         self.db = DatabaseManager()
-        self.logger = logging.getLogger('IDPS_Logger')
+        self.logger = logging.getLogger("IDPS_Logger")
         self.logger.setLevel(log_level)
 
         # Empêche la double création de handlers
         if not self.logger.handlers:
             # Utilisation de RotatingFileHandler pour limiter la taille à 5 Mo
-            file_handler = RotatingFileHandler(self.LOG_FILE, mode='a', maxBytes=5*1024*1024, backupCount=1)
+            file_handler = RotatingFileHandler(
+                self.LOG_FILE, mode="a", maxBytes=5 * 1024 * 1024, backupCount=1
+            )
 
             # Formatage du log: Date & heure | IP source | Type d’attaque | Décision
-            formatter = logging.Formatter('%(asctime)s | %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
+            formatter = logging.Formatter("%(asctime)s | %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
             file_handler.setFormatter(formatter)
 
             # Ajout du handler au logger
@@ -94,7 +96,14 @@ class Logger:
         """Calcule le maillon suivant de la hash chain (SHA-256)."""
         return hashlib.sha256((prev_hash + "|" + message).encode("utf-8")).hexdigest()
 
-    def log_event(self, ip_source: str, attack_type: str, decision: str, severity: str = "Medium", ml_score: float | None = None):
+    def log_event(
+        self,
+        ip_source: str,
+        attack_type: str,
+        decision: str,
+        severity: str = "Medium",
+        ml_score: float | None = None,
+    ):
         """
         Journalise un événement de sécurité.
 
@@ -130,20 +139,20 @@ class Logger:
         """
         if role not in self._CLEAR_LOG_ROLES:
             raise PermissionError(
-                "clear_logs reserve aux roles admin et analyst_senior "
-                f"(role recu : {role!r})"
+                "clear_logs reserve aux roles admin et analyst_senior " f"(role recu : {role!r})"
             )
         self.db.clear_logs()
         if os.path.exists(self.LOG_FILE):
-            with open(self.LOG_FILE, 'w') as f:
+            with open(self.LOG_FILE, "w") as f:
                 f.write("")
         # M3 : reinitialiser la hash chain apres effacement autorise.
         self._chain_hash = ""
         self._write_chain_hash("")
         return True
 
+
 # Exemple d'utilisation (pour les tests)
-if __name__ == '__main__':
+if __name__ == "__main__":
     logger = Logger()
     logger.clear_logs(role="admin")
     print("Test de journalisation:")

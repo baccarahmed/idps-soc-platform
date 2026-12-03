@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import httpx
 import streamlit as st
@@ -134,13 +134,16 @@ _CSS = """
 </style>
 """
 
-st.set_page_config(page_title="IDPS / SOC — Tableau de bord analyste", page_icon="🛡️", layout="wide")
+st.set_page_config(
+    page_title="IDPS / SOC — Tableau de bord analyste", page_icon="🛡️", layout="wide"
+)
 st.markdown(_CSS, unsafe_allow_html=True)
+
 
 # ------------------------------------------------------------------ Helpers API
 def _headers() -> dict[str, str]:
     """Construit les en-têtes HTTP avec authentification X-API-Key.
-    
+
     La clé est lue depuis st.session_state (saisie utilisateur dans la sidebar)
     avec fallback sur la variable d'environnement SOC_API_KEY.
     """
@@ -202,7 +205,9 @@ with st.sidebar:
             placeholder="X-API-Key",
             key="sidebar_api_key_input",
         )
-        if st.button("Connexion", use_container_width=True, type="primary", key="sidebar_login_button"):
+        if st.button(
+            "Connexion", use_container_width=True, type="primary", key="sidebar_login_button"
+        ):
             if api_key_input:
                 st.session_state["soc_api_key"] = api_key_input
                 st.rerun()
@@ -235,7 +240,9 @@ with st.sidebar:
 
 # ------------------------------------------------------------------ Guard : clé API requise
 if not effective_key:
-    st.info("Veuillez saisir votre clé API SOC dans la barre latérale pour accéder au tableau de bord.")
+    st.info(
+        "Veuillez saisir votre clé API SOC dans la barre latérale pour accéder au tableau de bord."
+    )
     st.stop()
 
 # ------------------------------------------------------------------ PAGE : Vue d'ensemble
@@ -280,7 +287,9 @@ if page == "Vue d'ensemble":
             df["hour"] = pd.to_datetime(df["hour"])
             st.line_chart(df.set_index("hour")["count"], use_container_width=True)
         else:
-            st.markdown('<div class="empty-state">Aucune donnée de timeline.</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="empty-state">Aucune donnée de timeline.</div>', unsafe_allow_html=True
+            )
         st.markdown("</div>", unsafe_allow_html=True)
 
     with col_right:
@@ -311,12 +320,22 @@ elif page == "Capteurs":
         import pandas as pd
 
         df = pd.DataFrame(segments)
-        df = df.rename(columns={"agent_id": "Agent", "segment_name": "Segment", "event_count": "Événements", "last_seen": "Dernière activité"})
+        df = df.rename(
+            columns={
+                "agent_id": "Agent",
+                "segment_name": "Segment",
+                "event_count": "Événements",
+                "last_seen": "Dernière activité",
+            }
+        )
         if "Dernière activité" in df.columns:
             df["Dernière activité"] = df["Dernière activité"].apply(format_ts)
         st.dataframe(df, use_container_width=True, hide_index=True)
     else:
-        st.markdown('<div class="empty-state">Aucun capteur rapportant des événements.</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="empty-state">Aucun capteur rapportant des événements.</div>',
+            unsafe_allow_html=True,
+        )
     st.markdown("</div>", unsafe_allow_html=True)
 
 # ------------------------------------------------------------------ PAGE : Règles
@@ -343,7 +362,9 @@ elif page == "Règles":
         else:
             st.dataframe(df, use_container_width=True, hide_index=True)
     else:
-        st.markdown('<div class="empty-state">Aucune règle configurée.</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="empty-state">Aucune règle configurée.</div>', unsafe_allow_html=True
+        )
     st.markdown("</div>", unsafe_allow_html=True)
 
 # ------------------------------------------------------------------ PAGE : Événements
@@ -354,14 +375,41 @@ elif page == "Événements":
     with st.form("filters_form"):
         col_f1, col_f2, col_f3, col_f4 = st.columns(4)
         with col_f1:
-            search_q = st.text_input("Rechercher (IP, type, règle…)", placeholder="", key="events_search_input")
+            search_q = st.text_input(
+                "Rechercher (IP, type, règle…)", placeholder="", key="events_search_input"
+            )
         with col_f2:
-            filter_type = st.selectbox("Type d'événement", ["", "syn_flood", "udp_flood", "port_scan", "arp_spoofing", "ssh_auth_failure", "dns_tunneling", "dns_exfiltration", "apt_data_exfil"], key="events_type_selectbox")
+            filter_type = st.selectbox(
+                "Type d'événement",
+                [
+                    "",
+                    "syn_flood",
+                    "udp_flood",
+                    "port_scan",
+                    "arp_spoofing",
+                    "ssh_auth_failure",
+                    "dns_tunneling",
+                    "dns_exfiltration",
+                    "apt_data_exfil",
+                ],
+                key="events_type_selectbox",
+            )
         with col_f3:
-            filter_severity = st.selectbox("Sévérité", ["", "Critical", "High", "Medium", "Low", "Info"], key="events_severity_selectbox")
+            filter_severity = st.selectbox(
+                "Sévérité",
+                ["", "Critical", "High", "Medium", "Low", "Info"],
+                key="events_severity_selectbox",
+            )
         with col_f4:
-            filter_agent = st.text_input("Agent ID", placeholder="agent-1…", key="events_agent_input")
-        submitted = st.form_submit_button("Appliquer les filtres", use_container_width=True, type="primary", key="events_filters_submit")
+            filter_agent = st.text_input(
+                "Agent ID", placeholder="agent-1…", key="events_agent_input"
+            )
+        submitted = st.form_submit_button(
+            "Appliquer les filtres",
+            use_container_width=True,
+            type="primary",
+            key="events_filters_submit",
+        )
 
     params = {"limit": 100, "offset": 0}
     if search_q:
@@ -385,25 +433,43 @@ elif page == "Événements":
         df = pd.DataFrame(events)
         df["timestamp"] = df["timestamp"].apply(format_ts)
         df["severity"] = df["severity"].apply(lambda s: sev_chip(s))
-        display_cols = [c for c in ["timestamp", "agent_id", "event_type", "source_ip", "dest_ip", "protocol", "severity", "rule_id", "ml_score"] if c in df.columns]
+        display_cols = [
+            c
+            for c in [
+                "timestamp",
+                "agent_id",
+                "event_type",
+                "source_ip",
+                "dest_ip",
+                "protocol",
+                "severity",
+                "rule_id",
+                "ml_score",
+            ]
+            if c in df.columns
+        ]
         if display_cols:
             df = df[display_cols]
-            df = df.rename(columns={
-                "timestamp": "Horodatage",
-                "agent_id": "Agent",
-                "event_type": "Type",
-                "source_ip": "Source IP",
-                "dest_ip": "Destination",
-                "protocol": "Proto",
-                "severity": "Sévérité",
-                "rule_id": "Règle",
-                "ml_score": "Score ML",
-            })
+            df = df.rename(
+                columns={
+                    "timestamp": "Horodatage",
+                    "agent_id": "Agent",
+                    "event_type": "Type",
+                    "source_ip": "Source IP",
+                    "dest_ip": "Destination",
+                    "protocol": "Proto",
+                    "severity": "Sévérité",
+                    "rule_id": "Règle",
+                    "ml_score": "Score ML",
+                }
+            )
             st.write(df.to_html(escape=False, index=False), unsafe_allow_html=True)
         else:
             st.dataframe(df, use_container_width=True, hide_index=True)
     else:
-        st.markdown('<div class="empty-state">Aucun événement trouvé.</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="empty-state">Aucun événement trouvé.</div>', unsafe_allow_html=True
+        )
     st.markdown("</div>", unsafe_allow_html=True)
 
 # ------------------------------------------------------------------ PAGE : Enrichissement TI
@@ -426,7 +492,9 @@ elif page == "Enrichissement TI":
             df = pd.DataFrame(enrichments)
             st.bar_chart(df.set_index("verdict")["count"], use_container_width=True)
         else:
-            st.markdown('<div class="empty-state">Aucun enrichissement TI.</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="empty-state">Aucun enrichissement TI.</div>', unsafe_allow_html=True
+            )
         st.markdown("</div>", unsafe_allow_html=True)
 
     with col_list:
@@ -439,7 +507,9 @@ elif page == "Enrichissement TI":
             df["verdict"] = df["verdict"].apply(lambda v: verdict_chip(v))
             st.write(df.to_html(escape=False, index=False), unsafe_allow_html=True)
         else:
-            st.markdown('<div class="empty-state">Aucun enrichissement TI.</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="empty-state">Aucun enrichissement TI.</div>', unsafe_allow_html=True
+            )
         st.markdown("</div>", unsafe_allow_html=True)
 
     st.divider()
@@ -465,7 +535,9 @@ elif page == "Santé du SIEM":
     with col1:
         st.markdown('<div class="soc-card">', unsafe_allow_html=True)
         st.metric("Statut global", overall)
-        st.markdown(f'<span class="soc-chip {overall_color}">{overall}</span>', unsafe_allow_html=True)
+        st.markdown(
+            f'<span class="soc-chip {overall_color}">{overall}</span>', unsafe_allow_html=True
+        )
         st.markdown("</div>", unsafe_allow_html=True)
     with col2:
         st.markdown('<div class="soc-card">', unsafe_allow_html=True)
@@ -496,7 +568,10 @@ elif page == "Santé du SIEM":
         pending = worker.get("pending_messages", 0)
         st.metric("Messages en attente", pending)
     else:
-        st.markdown('<div class="empty-state">Endpoint /health/worker indisponible.</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="empty-state">Endpoint /health/worker indisponible.</div>',
+            unsafe_allow_html=True,
+        )
     st.markdown("</div>", unsafe_allow_html=True)
 
     if health.get("timestamp"):
@@ -507,4 +582,6 @@ elif page == "Santé du SIEM":
 
 # ------------------------------------------------------------------ Pied de page
 st.divider()
-st.caption("IDPS / SOC — Tableau de bord analyste • Interface en français • Design system AGENTS.md")
+st.caption(
+    "IDPS / SOC — Tableau de bord analyste • Interface en français • Design system AGENTS.md"
+)

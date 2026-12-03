@@ -4,6 +4,7 @@ Interroge les sources externes (VirusTotal, AbuseIPDB, GreyNoise, OTX, MISP,
 ClamAV) pour qualifier un observable. Best-effort : une source indisponible ne
 bloque jamais le pipeline. VT beneficie d'un cache TTL et d'un rate-limit simple.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -142,10 +143,14 @@ class TiClient:
         else:
             result["verdict"] = "clean"
 
-        self._cache.set(cache_key, dict(result), int(getattr(self._settings, "ti_cache_ttl_seconds", 3600)))
+        self._cache.set(
+            cache_key, dict(result), int(getattr(self._settings, "ti_cache_ttl_seconds", 3600))
+        )
         return result
 
-    async def push_misp_indicator(self, value: str, indicator_type: str = "ip-src", comment: str = "") -> dict[str, Any]:
+    async def push_misp_indicator(
+        self, value: str, indicator_type: str = "ip-src", comment: str = ""
+    ) -> dict[str, Any]:
         """Pousse un indicateur vers MISP (optionnel, BF05)."""
         if not self._settings.misp_url or not self._settings.misp_api_key:
             return {"status": "skipped", "reason": "misp_not_configured"}
@@ -155,7 +160,11 @@ class TiClient:
             "Accept": "application/json",
             "Content-Type": "application/json",
         }
-        payload = {"value": value, "type": indicator_type, "comment": comment or "SOC platform indicator"}
+        payload = {
+            "value": value,
+            "type": indicator_type,
+            "comment": comment or "SOC platform indicator",
+        }
         try:
             resp = await self._client.post(
                 url,
@@ -204,7 +213,9 @@ class TiClient:
             "as_owner": attrs.get("as_owner"),
             "cached": False,
         }
-        self._cache.set(cache_key, dict(result), int(getattr(self._settings, "ti_cache_ttl_seconds", 3600)))
+        self._cache.set(
+            cache_key, dict(result), int(getattr(self._settings, "ti_cache_ttl_seconds", 3600))
+        )
         return result
 
     async def _abuseipdb_ip(self, ip: str) -> dict[str, Any]:
@@ -219,7 +230,15 @@ class TiClient:
             return {"status": "error", "error": f"HTTP {resp.status_code}"}
         data = resp.json().get("data", {})
         score = int(data.get("abuseConfidenceScore", 0))
-        return {"status": "ok", "malicious": score > 50, "suspicious": score > 25, "score": score, "total_reports": int(data.get("totalReports", 0)), "country": data.get("countryCode"), "isp": data.get("isp")}
+        return {
+            "status": "ok",
+            "malicious": score > 50,
+            "suspicious": score > 25,
+            "score": score,
+            "total_reports": int(data.get("totalReports", 0)),
+            "country": data.get("countryCode"),
+            "isp": data.get("isp"),
+        }
 
     async def _greynoise_ip(self, ip: str) -> dict[str, Any]:
         url = f"https://api.greynoise.io/v3/community/{ip}"
@@ -232,7 +251,16 @@ class TiClient:
             return {"status": "error", "error": f"HTTP {resp.status_code}"}
         data = resp.json()
         classification = data.get("classification", "unknown")
-        return {"status": "ok", "malicious": classification == "malicious", "suspicious": classification == "suspicious", "score": {"malicious": 80, "suspicious": 50, "benign": 0, "unknown": 0}.get(classification, 0), "classification": classification, "name": data.get("name")}
+        return {
+            "status": "ok",
+            "malicious": classification == "malicious",
+            "suspicious": classification == "suspicious",
+            "score": {"malicious": 80, "suspicious": 50, "benign": 0, "unknown": 0}.get(
+                classification, 0
+            ),
+            "classification": classification,
+            "name": data.get("name"),
+        }
 
     async def _otx_ip(self, ip: str) -> dict[str, Any]:
         url = f"https://otx.alienvault.com/api/v1/indicators/IPv4/{ip}/general"
@@ -245,7 +273,13 @@ class TiClient:
             return {"status": "error", "error": f"HTTP {resp.status_code}"}
         data = resp.json()
         count = int(data.get("pulse_info", {}).get("count", 0))
-        return {"status": "ok", "malicious": count > 0, "suspicious": count > 0, "score": min(count * 10, 100), "pulse_count": count}
+        return {
+            "status": "ok",
+            "malicious": count > 0,
+            "suspicious": count > 0,
+            "score": min(count * 10, 100),
+            "pulse_count": count,
+        }
 
     async def _misp_ip(self, ip: str) -> dict[str, Any]:
         base = self._settings.misp_url.rstrip("/")
@@ -268,7 +302,13 @@ class TiClient:
             body = {}
         attrs = body.get("response", {}).get("Attribute", []) if isinstance(body, dict) else []
         count = len(attrs)
-        return {"status": "ok", "malicious": count > 0, "suspicious": count > 0, "score": min(count * 20, 100), "hit_count": count}
+        return {
+            "status": "ok",
+            "malicious": count > 0,
+            "suspicious": count > 0,
+            "score": min(count * 20, 100),
+            "hit_count": count,
+        }
 
     async def _clamav_ip(self, ip: str) -> dict[str, Any]:
         """Connecteur ClamAV optionnel (P0.4).
@@ -280,7 +320,9 @@ class TiClient:
         port = int(getattr(self._settings, "clamav_port", 3310))
         timeout = float(getattr(self._settings, "clamav_timeout_seconds", 5.0))
         try:
-            reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=timeout)
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(host, port), timeout=timeout
+            )
             writer.write(b"zPING\0")
             await writer.drain()
             data = await asyncio.wait_for(reader.read(256), timeout=timeout)
@@ -290,4 +332,11 @@ class TiClient:
             return _provider_error("clamav", exc)
         text = data.decode("utf-8", errors="ignore").strip()
         ok = "PONG" in text.upper()
-        return {"status": "ok" if ok else "error", "malicious": False, "suspicious": False, "score": 0, "response": text, "observable": ip}
+        return {
+            "status": "ok" if ok else "error",
+            "malicious": False,
+            "suspicious": False,
+            "score": 0,
+            "response": text,
+            "observable": ip,
+        }

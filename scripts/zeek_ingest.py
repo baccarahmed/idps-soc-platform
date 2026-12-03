@@ -30,20 +30,19 @@ import json
 import logging
 import os
 import sys
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-
-import urllib.request
-import urllib.error
-from dataclasses import dataclass
 
 # Rend le paquet `soc_platform` importable quand le script est lance directement.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from soc_platform.normalizer.zeek_adapter import (  # noqa: E402
-    parse_zeek_tsv,
     from_zeek_conn,
     from_zeek_dns,
+    parse_zeek_tsv,
 )
 
 # --------------------------------------------------------------------------- logging JSON structuré

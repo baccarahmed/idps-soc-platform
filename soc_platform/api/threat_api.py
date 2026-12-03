@@ -67,9 +67,7 @@ async def threat_indicator(
     if previous.get("alert_count"):
         previous_score = compute_threat_indicator(previous, window_hours=hours)["score"]
 
-    result = compute_threat_indicator(
-        signals, previous_score=previous_score, window_hours=hours
-    )
+    result = compute_threat_indicator(signals, previous_score=previous_score, window_hours=hours)
     result["generated_at"] = datetime.now(UTC).isoformat()
     result["data_quality"] = {
         "alerts": int(signals.get("alert_count") or 0),

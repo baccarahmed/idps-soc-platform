@@ -15,8 +15,8 @@ import secrets
 
 import pytest
 from fastapi import Depends, FastAPI, HTTPException, Request, status
-from fastapi.testclient import TestClient
 from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
 
 
 def _verify_csrf(request: Request) -> bool:

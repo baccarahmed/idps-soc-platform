@@ -3,23 +3,21 @@
 Fichiers YAML dans ``config/playbooks`` comme source declarative. Les endpoints
 sont proteges par cle API/cookie, RBAC en ecriture et CSRF double-submit.
 """
+
 from __future__ import annotations
 
-import hmac
 import logging
 import re
 from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
-from fastapi import APIRouter, Depends, HTTPException, Request, Security, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Security
 from fastapi.security import APIKeyHeader
 from pydantic import ValidationError
 
 from soc_platform.api.security import (
     WRITE_ROLES,
-    api_key_header,
-    get_user_role,
     require_role,
     verify_api_key,
     verify_csrf,
@@ -81,7 +79,9 @@ async def create_playbook(
     path = _safe_path(pb.id)
     if path.exists():
         raise HTTPException(status_code=409, detail="Playbook deja existant")
-    path.write_text(yaml.dump(pb.model_dump(), sort_keys=False, allow_unicode=True), encoding="utf-8")
+    path.write_text(
+        yaml.dump(pb.model_dump(), sort_keys=False, allow_unicode=True), encoding="utf-8"
+    )
     return pb.model_dump()
 
 
@@ -113,7 +113,9 @@ async def put_playbook(
         logger.warning("Validation de playbook refusee : %s", exc)
         raise HTTPException(status_code=422, detail="Playbook invalide") from exc
     path = _safe_path(playbook_id)
-    path.write_text(yaml.dump(pb.model_dump(), sort_keys=False, allow_unicode=True), encoding="utf-8")
+    path.write_text(
+        yaml.dump(pb.model_dump(), sort_keys=False, allow_unicode=True), encoding="utf-8"
+    )
     return pb.model_dump()
 
 

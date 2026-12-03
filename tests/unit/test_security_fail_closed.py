@@ -10,11 +10,8 @@ import os
 
 import pytest
 from fastapi import HTTPException
-from fastapi.testclient import TestClient
 
 from soc_platform.api.security import resolve_credential, role_for_credential
-from soc_platform.api.server import create_app
-from soc_platform.collector.queue import InMemoryQueue
 from soc_platform.config.settings import Settings
 
 
@@ -49,8 +46,10 @@ def test_resolve_credential_refuses_bypass_in_production() -> None:
     """Quand auth est desactivee en production, resolve_credential leve
     HTTPException 503 au lieu de retourner 'disabled'."""
     settings = Settings.construct(app_env="production", auth_disabled=True)
+
     class _Request:
         app = type("app", (), {"state": type("state", (), {"settings": None})()})()
+
     with pytest.raises(HTTPException) as exc:
         resolve_credential(settings, request=_Request(), api_key=None)
     assert exc.value.status_code == 503

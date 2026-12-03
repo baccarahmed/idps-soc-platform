@@ -26,27 +26,29 @@ def _unsw_csv(tmp_path: Path, n_rows: int = 60) -> Path:
     rng = np.random.default_rng(42)
     normal = n_rows // 2
     attack = n_rows - normal
-    df = pd.DataFrame({
-        "id": range(n_rows),
-        "dur": np.concatenate([rng.normal(1.0, 0.2, normal), rng.normal(0.1, 0.02, attack)]),
-        "proto": ["tcp"] * normal + ["udp"] * attack,
-        "service": ["-"] * n_rows,
-        "state": ["FIN"] * n_rows,
-        "spkts": np.concatenate([rng.integers(1, 5, normal), rng.integers(50, 100, attack)]),
-        "dpkts": np.full(n_rows, 2),
-        "sbytes": np.concatenate([rng.normal(500, 50, normal), rng.normal(9000, 500, attack)]),
-        "dbytes": np.full(n_rows, 300),
-        "rate": np.concatenate([rng.normal(10, 2, normal), rng.normal(300, 20, attack)]),
-        "synack": np.zeros(n_rows),
-        "ackdat": np.zeros(n_rows),
-        "smean": np.full(n_rows, 100),
-        "sinpkt": np.full(n_rows, 0.1),
-        "ct_dst_ltm": np.full(n_rows, 2),
-        "ct_src_dport_ltm": np.full(n_rows, 3),
-        "ct_dst_sport_ltm": np.full(n_rows, 4),
-        "attack_cat": ["Normal"] * normal + ["Fuzzers"] * attack,
-        "label": [0] * normal + [1] * attack,
-    })
+    df = pd.DataFrame(
+        {
+            "id": range(n_rows),
+            "dur": np.concatenate([rng.normal(1.0, 0.2, normal), rng.normal(0.1, 0.02, attack)]),
+            "proto": ["tcp"] * normal + ["udp"] * attack,
+            "service": ["-"] * n_rows,
+            "state": ["FIN"] * n_rows,
+            "spkts": np.concatenate([rng.integers(1, 5, normal), rng.integers(50, 100, attack)]),
+            "dpkts": np.full(n_rows, 2),
+            "sbytes": np.concatenate([rng.normal(500, 50, normal), rng.normal(9000, 500, attack)]),
+            "dbytes": np.full(n_rows, 300),
+            "rate": np.concatenate([rng.normal(10, 2, normal), rng.normal(300, 20, attack)]),
+            "synack": np.zeros(n_rows),
+            "ackdat": np.zeros(n_rows),
+            "smean": np.full(n_rows, 100),
+            "sinpkt": np.full(n_rows, 0.1),
+            "ct_dst_ltm": np.full(n_rows, 2),
+            "ct_src_dport_ltm": np.full(n_rows, 3),
+            "ct_dst_sport_ltm": np.full(n_rows, 4),
+            "attack_cat": ["Normal"] * normal + ["Fuzzers"] * attack,
+            "label": [0] * normal + [1] * attack,
+        }
+    )
     path = tmp_path / "unsw_nb15.csv"
     df.to_csv(path, index=False)
     return path

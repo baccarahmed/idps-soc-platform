@@ -34,9 +34,7 @@ class StepPlan:
         return {field.name: getattr(self, field.name) for field in fields(self)}
 
 
-def plan(
-    playbook: Playbook, alert: FiredAlert, approved: bool = False
-) -> list[StepPlan]:
+def plan(playbook: Playbook, alert: FiredAlert, approved: bool = False) -> list[StepPlan]:
     """Resout les pas d'un playbook pour une alerte (BF06, pur/testable).
 
     ``approved`` represente une approbation humaine explicite (ex. execution
@@ -62,9 +60,7 @@ def plan(
         elif step.action == "set_status":
             status = params.get("status")
             if not _valid_status(status):
-                plans.append(
-                    StepPlan(step.action, params, ready=False, reason="statut inconnu")
-                )
+                plans.append(StepPlan(step.action, params, ready=False, reason="statut inconnu"))
             else:
                 plans.append(StepPlan(step.action, params, ready=True))
         elif step.action in {"notify", "webhook", "misp_push"}:

@@ -30,9 +30,7 @@ class InvalidTransitionError(ValueError):
     def __init__(self, from_status: IncidentStatus, to_status: IncidentStatus) -> None:
         self.from_status = from_status
         self.to_status = to_status
-        super().__init__(
-            f"Transition invalide: {from_status.value} -> {to_status.value}"
-        )
+        super().__init__(f"Transition invalide: {from_status.value} -> {to_status.value}")
 
 
 # Graphe BF04. Toute transition vers FALSE_POSITIVE est autorisee depuis un

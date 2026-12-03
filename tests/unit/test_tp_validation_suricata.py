@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import scripts.tp_validation as validation
@@ -88,9 +87,7 @@ def test_suricata_check_fails_on_missing_files(monkeypatch, tmp_path):
         target = repo / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("placeholder", encoding="utf-8")
-    (repo / "RULES_CATALOG.md").write_text(
-        "\n".join(validation.REQUIRED_RULES), encoding="utf-8"
-    )
+    (repo / "RULES_CATALOG.md").write_text("\n".join(validation.REQUIRED_RULES), encoding="utf-8")
     monkeypatch.setattr(validation, "REPO_ROOT", repo)
 
     report = validation.run_checks("http://soc", None, 24)

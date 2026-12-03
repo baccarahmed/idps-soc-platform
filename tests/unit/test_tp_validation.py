@@ -66,7 +66,14 @@ def test_all_checks_pass_with_live_like_payloads(monkeypatch, tmp_path):
 
     assert report["summary"] == {"passed": 8, "warnings": 0, "failed": 0}
     assert {check["id"] for check in report["checks"]} == {
-        "health", "rules", "playbooks", "hids", "unified", "suricata", "deliverables", "catalog"
+        "health",
+        "rules",
+        "playbooks",
+        "hids",
+        "unified",
+        "suricata",
+        "deliverables",
+        "catalog",
     }
 
 

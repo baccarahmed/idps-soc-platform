@@ -115,8 +115,12 @@ async def run_worker(
             claim = getattr(queue, "claim_pending", None)
             if claim is not None:
                 try:
-                    reclaimed = await claim(consumer=f"consumer:{consumer}", min_idle_ms=claim_min_idle_ms)
-                except Exception:  # noqa: BLE001 - ne pas faire crash le worker sur une reprise pending
+                    reclaimed = await claim(
+                        consumer=f"consumer:{consumer}", min_idle_ms=claim_min_idle_ms
+                    )
+                except (
+                    Exception
+                ):  # noqa: BLE001 - ne pas faire crash le worker sur une reprise pending
                     logger.exception("worker %s : echec de reclamation des pending", consumer)
                     await asyncio.sleep(poll_ms / 1000)
                     continue
@@ -176,7 +180,9 @@ async def run_worker(
                             }
                         )
                     except Exception:  # noqa: BLE001 - le DLQ ne doit pas bloquer le worker
-                        logger.exception("worker %s : echec de mise au DLQ de %s", consumer, message_id)
+                        logger.exception(
+                            "worker %s : echec de mise au DLQ de %s", consumer, message_id
+                        )
                     soc_metrics.METRICS.inc(SOC_DLQ_MESSAGES_TOTAL)
                     to_ack.append(message_id)
                     failures.pop(message_id, None)

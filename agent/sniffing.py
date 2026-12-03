@@ -93,9 +93,7 @@ class PacketSniffer(threading.Thread):
                 self.last_error = str(first_exc)
                 if self.stop_event.is_set():
                     return
-                print(
-                    f"Échec de la capture sur {iface_name} (promisc=False): {first_exc}"
-                )
+                print(f"Échec de la capture sur {iface_name} (promisc=False): {first_exc}")
 
                 # Nouvelle tentative avec promisc=True
                 try:
@@ -106,9 +104,7 @@ class PacketSniffer(threading.Thread):
                     self.last_error = str(second_exc)
                     if self.stop_event.is_set():
                         return
-                    print(
-                        f"Échec critique sur {iface_name} (promisc=True): {second_exc}"
-                    )
+                    print(f"Échec critique sur {iface_name} (promisc=True): {second_exc}")
 
             # Attendre avant de relancer (éviter une boucle serrée en cas
             # d'erreur persistante).
@@ -148,8 +144,9 @@ class PacketSniffer(threading.Thread):
         """Retourne la dernière erreur de capture, le cas échéant."""
         return self.last_error
 
+
 # Exemple d'utilisation (pour les tests)
-if __name__ == '__main__':
+if __name__ == "__main__":
     # Nécessite des privilèges root pour sniffer sur certaines interfaces
     # sudo python3 sniffing.py
 
@@ -166,7 +163,9 @@ if __name__ == '__main__':
     print("Sniffer arrêté. Paquets capturés:")
     while not packet_q.empty():
         packet, data = packet_q.get()
-        print(f"[{data['protocol']}] {data['src_ip']}:{data['src_port']} -> {data['dst_ip']}:{data['dst_port']} | Taille: {data['packet_size']}")
+        print(
+            f"[{data['protocol']}] {data['src_ip']}:{data['src_port']} -> {data['dst_ip']}:{data['dst_port']} | Taille: {data['packet_size']}"
+        )
 
     if sniffer.get_last_error():
         print(f"Dernière erreur: {sniffer.get_last_error()}")

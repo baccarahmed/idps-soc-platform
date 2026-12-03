@@ -18,12 +18,24 @@ def _strong_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     # AUTH_DISABLED doit etre false en production pour que le validateur
     # _reject_insecure_defaults s'execute (sinon il sort tot sans verifier).
     monkeypatch.setenv("AUTH_DISABLED", "false")
-    monkeypatch.setenv("DB_PASSWORD", "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2")
-    monkeypatch.setenv("SOC_API_KEY", "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3")
-    monkeypatch.setenv("AGENT_1_KEY", "c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4")
-    monkeypatch.setenv("AGENT_2_KEY", "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5")
-    monkeypatch.setenv("AGENT_3_KEY", "e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6")
-    monkeypatch.setenv("AGENT_BLOCK_KEY", "f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7")
+    monkeypatch.setenv(
+        "DB_PASSWORD", "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2"
+    )
+    monkeypatch.setenv(
+        "SOC_API_KEY", "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3"
+    )
+    monkeypatch.setenv(
+        "AGENT_1_KEY", "c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4"
+    )
+    monkeypatch.setenv(
+        "AGENT_2_KEY", "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5"
+    )
+    monkeypatch.setenv(
+        "AGENT_3_KEY", "e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6"
+    )
+    monkeypatch.setenv(
+        "AGENT_BLOCK_KEY", "f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7"
+    )
 
 
 def test_development_tolerates_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -51,9 +63,7 @@ def test_production_rejects_empty_db_password(monkeypatch: pytest.MonkeyPatch) -
     except Exception as exc:  # ValueError, ou ValidationError enveloppe par Pydantic v2
         assert "Refus de demarrage" in str(exc)
     else:
-        raise AssertionError(
-            "Settings() aurait du lever en production avec DB_PASSWORD vide"
-        )
+        raise AssertionError("Settings() aurait du lever en production avec DB_PASSWORD vide")
 
 
 def test_production_rejects_empty_soc_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -65,9 +75,7 @@ def test_production_rejects_empty_soc_api_key(monkeypatch: pytest.MonkeyPatch) -
     except Exception as exc:
         assert "Refus de demarrage" in str(exc)
     else:
-        raise AssertionError(
-            "Settings() aurait du lever en production avec SOC_API_KEY vide"
-        )
+        raise AssertionError("Settings() aurait du lever en production avec SOC_API_KEY vide")
 
 
 def test_production_rejects_empty_agent_block_key(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -79,9 +87,7 @@ def test_production_rejects_empty_agent_block_key(monkeypatch: pytest.MonkeyPatc
     except Exception as exc:
         assert "Refus de demarrage" in str(exc)
     else:
-        raise AssertionError(
-            "Settings() aurait du lever avec AGENT_BLOCK_KEY vide en production"
-        )
+        raise AssertionError("Settings() aurait du lever avec AGENT_BLOCK_KEY vide en production")
 
 
 def test_production_accepts_strong_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -102,6 +108,4 @@ def test_production_rejects_empty_agent_key(monkeypatch: pytest.MonkeyPatch) -> 
     except Exception as exc:
         assert "Refus de demarrage" in str(exc)
     else:
-        raise AssertionError(
-            "Settings() aurait du lever avec une cle agent vide en production"
-        )
+        raise AssertionError("Settings() aurait du lever avec une cle agent vide en production")

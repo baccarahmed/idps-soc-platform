@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from soc_platform.api.server import _client_ip, TRUSTED_PROXIES
+from soc_platform.api.server import TRUSTED_PROXIES, _client_ip
 
 
 @pytest.fixture(autouse=True)

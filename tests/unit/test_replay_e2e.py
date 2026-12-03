@@ -37,8 +37,14 @@ def pcap_path(tmp_path_factory):
     # SYN 800 (seuil 100), UDP 700 (seuil 500), scan 60 (seuil 10),
     # ARP 10, benin 300, DNS exfil 120 (seuil 100/60s), DNS tunnel 40.
     packets, expected = build_traffic(
-        seed=42, benign=300, syn=800, scan=60, udp=700, arp=10,
-        dns_exfil=120, dns_tunnel=40,
+        seed=42,
+        benign=300,
+        syn=800,
+        scan=60,
+        udp=700,
+        arp=10,
+        dns_exfil=120,
+        dns_tunnel=40,
     )
     out = tmp_path_factory.mktemp("pcap") / "demo.pcap"
     wrpcap(str(out), packets)
@@ -59,8 +65,10 @@ def pcap_path(tmp_path_factory):
                     for e in expected
                 ],
                 "benign_clients": [
-                    "203.0.113.10", "203.0.113.11",
-                    "203.0.113.12", "203.0.113.13",
+                    "203.0.113.10",
+                    "203.0.113.11",
+                    "203.0.113.12",
+                    "203.0.113.13",
                 ],
             },
             indent=2,
@@ -123,7 +131,10 @@ def replay_result(pcap_path, engine):
         attack_type, decision, severity = engine.analyze_packet(packet, data)
         if attack_type and attack_type != "Normal Traffic":
             stats_ref.add_detection(
-                data["src_ip"], str(attack_type), severity, decision,
+                data["src_ip"],
+                str(attack_type),
+                severity,
+                decision,
                 data["timestamp"],
             )
 
@@ -134,21 +145,32 @@ def replay_result(pcap_path, engine):
 
 # --- Normalisation des libelles ----------------------------------------------
 
-@pytest.mark.parametrize("raw,expected", [
-    ("SYN Flood détecté (812 paquets SYN en 5s).\nExplication: x", "SYN Flood"),
-    ("Scan de Ports détecté (20 ports différents en 10s).", "Scan de Ports"),
-    ("UDP Flood détecté (701 paquets UDP en 5s).", "UDP Flood"),
-    ("ARP Spoofing détecté (L'IP change de MAC).", "ARP Spoofing"),
-    ("Exfiltration par DNS détectée (120 requêtes DNS en 60s depuis 198.51.100.55).", "Exfiltration par DNS"),
-    ("Tunnel DNS suspect détecté (domaine 'aaaa...tunnel.evil.com' de 68 caractères, type A) depuis 198.51.100.55.", "Tunnel DNS suspect"),
-    ("Normal Traffic", "Normal Traffic"),
-    ("BLOCKED (Pre-check)", "BLOCKED"),
-])
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("SYN Flood détecté (812 paquets SYN en 5s).\nExplication: x", "SYN Flood"),
+        ("Scan de Ports détecté (20 ports différents en 10s).", "Scan de Ports"),
+        ("UDP Flood détecté (701 paquets UDP en 5s).", "UDP Flood"),
+        ("ARP Spoofing détecté (L'IP change de MAC).", "ARP Spoofing"),
+        (
+            "Exfiltration par DNS détectée (120 requêtes DNS en 60s depuis 198.51.100.55).",
+            "Exfiltration par DNS",
+        ),
+        (
+            "Tunnel DNS suspect détecté (domaine 'aaaa...tunnel.evil.com' de 68 caractères, type A) depuis 198.51.100.55.",
+            "Tunnel DNS suspect",
+        ),
+        ("Normal Traffic", "Normal Traffic"),
+        ("BLOCKED (Pre-check)", "BLOCKED"),
+    ],
+)
 def test_normalise_attack_type(raw, expected):
     assert _normalise_attack_type(raw) == expected
 
 
 # --- Chaine complete ----------------------------------------------------------
+
 
 def test_replay_reads_every_packet(replay_result):
     assert replay_result.packets_read == 2030
@@ -170,10 +192,7 @@ def test_all_attacks_are_detected(replay_result, pcap_path):
         f"Détectées : {score['by_type']}"
     )
     missing = [k for k, ok in score["recall"].items() if not ok]
-    assert not missing, (
-        f"attaques non détectées : {missing}. "
-        f"Détectées : {score['by_type']}"
-    )
+    assert not missing, f"attaques non détectées : {missing}. " f"Détectées : {score['by_type']}"
 
 
 def test_no_false_positive_on_benign_traffic(replay_result, pcap_path):
@@ -216,8 +235,7 @@ def test_detections_come_from_expected_source_ips(replay_result):
         label = _normalise_attack_type(det["attack_type"])
         if label in expected_sources:
             assert det["src_ip"] == expected_sources[label], (
-                f"{label} attribue a {det['src_ip']} "
-                f"au lieu de {expected_sources[label]}"
+                f"{label} attribue a {det['src_ip']} " f"au lieu de {expected_sources[label]}"
             )
 
 
@@ -262,9 +280,11 @@ def test_attack_windows_are_spanned_multiple_times(pcap_path):
 
     path, _ = pcap_path
     with PcapReader(path) as reader:
-        syn = [float(p.time) for p in reader
-               if TCP in p and p[TCP].flags == "S"
-               and IP in p and p[IP].src == "198.51.100.66"]
+        syn = [
+            float(p.time)
+            for p in reader
+            if TCP in p and p[TCP].flags == "S" and IP in p and p[IP].src == "198.51.100.66"
+        ]
 
     assert syn, "aucun SYN de l'attaquant dans le pcap"
     span = max(syn) - min(syn)
@@ -281,9 +301,7 @@ def test_replay_is_fast_without_sleeping(replay_result):
     traites en moins de 5 s. Un rejeu qui dormirait proportionnellement au
     trafic serait inutilisable pour une demonstration.
     """
-    assert replay_result.duration < 5.0, (
-        f"rejeu trop lent : {replay_result.duration:.2f} s"
-    )
+    assert replay_result.duration < 5.0, f"rejeu trop lent : {replay_result.duration:.2f} s"
 
 
 def test_arp_spoofing_is_critical(replay_result):
@@ -292,8 +310,11 @@ def test_arp_spoofing_is_critical(replay_result):
     C'est l'attaque qui permet le deplacement lateral (man-in-the-middle) :
     elle justifie une priorite de traitement differente d'un flood.
     """
-    arp = [d for d in replay_result.detections
-           if _normalise_attack_type(d["attack_type"]) == "ARP Spoofing"]
+    arp = [
+        d
+        for d in replay_result.detections
+        if _normalise_attack_type(d["attack_type"]) == "ARP Spoofing"
+    ]
     assert arp, "ARP spoofing non detecte"
     assert arp[0]["severity"] == "Critical"
 
@@ -357,7 +378,10 @@ def test_replay_against_shipped_ground_truth():
         attack_type, decision, severity = engine.analyze_packet(packet, data)
         if attack_type and attack_type != "Normal Traffic":
             stats.add_detection(
-                data["src_ip"], str(attack_type), severity, decision,
+                data["src_ip"],
+                str(attack_type),
+                severity,
+                decision,
                 data["timestamp"],
             )
 

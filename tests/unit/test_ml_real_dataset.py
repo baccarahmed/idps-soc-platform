@@ -12,10 +12,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import joblib
 import pandas as pd
 import pytest
-from sklearn.ensemble import RandomForestClassifier
 
 from agent.ml_model import MLModel
 

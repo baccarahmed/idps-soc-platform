@@ -33,9 +33,7 @@ DEFAULT_ATTACKER_BASE = "198.51.100."
 def _base_timestamp(value: float | None) -> datetime:
     if value is not None:
         return datetime.fromtimestamp(value, tz=UTC)
-    return datetime(2032, 1, 1, tzinfo=UTC).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
+    return datetime(2032, 1, 1, tzinfo=UTC).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 def make_events(

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Préparation d'un dataset CIC-IDS (2017 / 2018) pour l'entraînement ML de l'agent IDPS.
 
@@ -22,12 +21,9 @@ from __future__ import annotations
 
 import argparse
 import os
-import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
-
 
 # ---------------------------------------------------------------------------
 # 30 features réseau retenues (compatibles avec un RandomForest / SVM).
@@ -124,9 +120,7 @@ def _select_features(df: pd.DataFrame, label_col: str) -> tuple[pd.DataFrame, st
 def _encode_labels(df: pd.DataFrame, label_col: str, binary: bool = True) -> pd.DataFrame:
     """Transforme la colonne label en 0 (normal) / 1 (attaque) ou encodage multiclasse."""
     if binary:
-        df[label_col] = df[label_col].apply(
-            lambda v: 0 if str(v).strip() in BENIGN_LABELS else 1
-        )
+        df[label_col] = df[label_col].apply(lambda v: 0 if str(v).strip() in BENIGN_LABELS else 1)
     else:
         # Encodage multiclasse simple (mapping alphabétique des valeurs uniques).
         uniq = sorted(df[label_col].astype(str).str.strip().unique())
@@ -237,12 +231,8 @@ def prepare(
         "feature_30": feature_30,
         "n_normal": int(counts.get(0, 0)) if binary else None,
         "n_attack": int(counts.get(1, 0)) if binary else None,
-        "ratio_normal": (
-            round(float(counts.get(0, 0)) / total, 4) if total and binary else None
-        ),
-        "ratio_attack": (
-            round(float(counts.get(1, 0)) / total, 4) if total and binary else None
-        ),
+        "ratio_normal": (round(float(counts.get(0, 0)) / total, 4) if total and binary else None),
+        "ratio_attack": (round(float(counts.get(1, 0)) / total, 4) if total and binary else None),
         "label_col": label_col,
         "binary": binary,
     }
@@ -272,9 +262,7 @@ def main() -> None:
     parser.add_argument(
         "--no-shuffle", action="store_true", help="Désactive le mélange des lignes."
     )
-    parser.add_argument(
-        "--random-state", type=int, default=42, help="Graine aléatoire."
-    )
+    parser.add_argument("--random-state", type=int, default=42, help="Graine aléatoire.")
     args = parser.parse_args()
 
     prepare(

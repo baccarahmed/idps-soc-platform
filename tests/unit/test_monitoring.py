@@ -12,9 +12,6 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
-from typing import Any
-
-import pytest
 
 from soc_platform.correlation.engine import FiredAlert
 from soc_platform.correlation.pipeline import Pipeline
@@ -25,7 +22,6 @@ from soc_platform.monitoring.metrics import (
     SOC_DLQ_MESSAGES_TOTAL,
     SOC_EVENTS_INGESTED_TOTAL,
     SOC_INCIDENTS_CREATED_TOTAL,
-    SOC_PERSISTENCE_FAILURES_TOTAL,
 )
 from soc_platform.monitoring.tracing import (
     TRACE_ID_HEADER,
@@ -34,9 +30,6 @@ from soc_platform.monitoring.tracing import (
     reset_trace_id,
     set_trace_id,
 )
-
-import httpx
-
 
 # ------------------------------------------------------------------ registre
 
@@ -49,7 +42,7 @@ def test_registry_inc_and_gauge() -> None:
     registry.inc("test_counter", {"label": "b"}, 1)
     registry.gauge("test_gauge", 42.5, {"label": "a"})
 
-    samples = { (s.name, frozenset(s.labels.items())): s.value for s in registry.snapshot() }
+    samples = {(s.name, frozenset(s.labels.items())): s.value for s in registry.snapshot()}
     assert samples[("test_counter", frozenset([("label", "a")]))] == 5.0
     assert samples[("test_counter", frozenset([("label", "b")]))] == 1.0
     assert samples[("test_gauge", frozenset([("label", "a")]))] == 42.5
@@ -178,7 +171,9 @@ class _FakeEngine:
                 last_seen=datetime.now(UTC),
                 message="alerte test",
                 mitre=["T1110"],
-                phase=__import__("soc_platform.db.models", fromlist=["AttackPhase"]).AttackPhase.UNKNOWN,
+                phase=__import__(
+                    "soc_platform.db.models", fromlist=["AttackPhase"]
+                ).AttackPhase.UNKNOWN,
                 playbook_id=None,
                 agent_id=event.get("agent_id"),
             )
@@ -238,15 +233,11 @@ def test_pipeline_increments_business_metrics() -> None:
         samples = {
             (s.name, frozenset(s.labels.items())): s.value for s in soc_metrics.METRICS.snapshot()
         }
-        assert samples.get(
-            (SOC_EVENTS_INGESTED_TOTAL, frozenset([("count", "1")]))
-        ) == 1.0, samples
-        assert samples.get(
-            (SOC_ALERTS_FIRED_TOTAL, frozenset([("rule_id", "ssh_bruteforce")]))
-        ) == 1.0, samples
-        assert samples.get(
-            (SOC_INCIDENTS_CREATED_TOTAL, frozenset())
-        ) == 1.0, samples
+        assert samples.get((SOC_EVENTS_INGESTED_TOTAL, frozenset([("count", "1")]))) == 1.0, samples
+        assert (
+            samples.get((SOC_ALERTS_FIRED_TOTAL, frozenset([("rule_id", "ssh_bruteforce")]))) == 1.0
+        ), samples
+        assert samples.get((SOC_INCIDENTS_CREATED_TOTAL, frozenset())) == 1.0, samples
         assert persist.calls == 1
         assert incident_sink.calls == 1
 

@@ -11,18 +11,19 @@ L'ensemble hybride (RandomForest + IsolationForest) est également entraîné :
 il produit les artefacts ONNX utilisés en production, l'explainer SHAP et
 la référence de dérive ``drift_reference.json``.
 """
+
 from __future__ import annotations
-
-from dotenv import load_dotenv
-
-load_dotenv()  # Charge les variables d'environnement depuis .env
 
 import csv
 import logging
 import os
 
+from dotenv import load_dotenv
+
 from agent.ml_ensemble import ENSEMBLE_FEATURES, MLEnsemble
 from agent.ml_model import MLModel
+
+load_dotenv()  # Charge les variables d'environnement depuis .env
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 
@@ -98,7 +99,7 @@ def _train_ensemble_model() -> None:
         # L'ensemble exige 15 features : un CSV prepare pour MLModel (11
         # colonnes) ne peut pas l'alimenter. On degrade proprement plutot
         # que de faire echouer tout l'entrainement.
-        with open(ML_DATASET_PATH, "r", encoding="utf-8", newline="") as f:
+        with open(ML_DATASET_PATH, encoding="utf-8", newline="") as f:
             header = next(csv.reader(f), [])
         missing = [col for col in ENSEMBLE_FEATURES if col not in header]
         if missing:
@@ -123,8 +124,7 @@ def _train_ensemble_model() -> None:
 
     print(f"   ✅ Ensemble entraîné : {ensemble.is_trained}")
     print(f"   📊 Accuracy : {result['accuracy']:.4f}")
-    print("   🧠 Explications SHAP actives : "
-          f"{ensemble.shap_explainer is not None}")
+    print("   🧠 Explications SHAP actives : " f"{ensemble.shap_explainer is not None}")
     print("   📦 Artefacts ONNX + HMAC régénérés\n")
 
 

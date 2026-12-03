@@ -91,14 +91,28 @@ class _FakeReadStore:
     def __init__(self) -> None:
         self.calls: list[dict] = []
         self.alerts = [
-            {"alert_id": 1, "source_ip": "1.2.3.4", "dest_ip": "10.0.0.10",
-             "rule_id": "ssh_bruteforce", "severity": "High",
-             "attack_type": "ssh_bruteforce", "ts": "2032-01-01T00:00:00Z",
-             "decision": "monitor", "blocked": False},
-            {"alert_id": 2, "source_ip": "5.6.7.8", "dest_ip": "10.0.0.10",
-             "rule_id": "ssh_bruteforce", "severity": "Medium",
-             "attack_type": "ssh_bruteforce", "ts": "2032-01-01T00:01:00Z",
-             "decision": "monitor", "blocked": False},
+            {
+                "alert_id": 1,
+                "source_ip": "1.2.3.4",
+                "dest_ip": "10.0.0.10",
+                "rule_id": "ssh_bruteforce",
+                "severity": "High",
+                "attack_type": "ssh_bruteforce",
+                "ts": "2032-01-01T00:00:00Z",
+                "decision": "monitor",
+                "blocked": False,
+            },
+            {
+                "alert_id": 2,
+                "source_ip": "5.6.7.8",
+                "dest_ip": "10.0.0.10",
+                "rule_id": "ssh_bruteforce",
+                "severity": "Medium",
+                "attack_type": "ssh_bruteforce",
+                "ts": "2032-01-01T00:01:00Z",
+                "decision": "monitor",
+                "blocked": False,
+            },
         ]
 
     async def get_stats_overview(self, agent_id: str | None = None) -> dict:
@@ -113,10 +127,18 @@ class _FakeReadStore:
 
     async def get_stats_by_segment(self, agent_id: str | None = None) -> list[dict]:
         rows = [
-            {"agent_id": "agent-live-1", "segment": "agent-live-1",
-             "event_count": 120, "last_seen": "2032-01-01T00:00:00+00:00"},
-            {"agent_id": "agent-1", "segment": "agent-1",
-             "event_count": 30, "last_seen": "2032-01-01T00:01:00+00:00"},
+            {
+                "agent_id": "agent-live-1",
+                "segment": "agent-live-1",
+                "event_count": 120,
+                "last_seen": "2032-01-01T00:00:00+00:00",
+            },
+            {
+                "agent_id": "agent-1",
+                "segment": "agent-1",
+                "event_count": 30,
+                "last_seen": "2032-01-01T00:01:00+00:00",
+            },
         ]
         if agent_id:
             rows = [r for r in rows if r["agent_id"] == agent_id]
@@ -132,8 +154,10 @@ class _FakeReadStore:
     ) -> list[dict]:
         self.calls.append(
             {
-                "limit": limit, "offset": offset,
-                "source_ip": source_ip, "rule_id": rule_id,
+                "limit": limit,
+                "offset": offset,
+                "source_ip": source_ip,
+                "rule_id": rule_id,
                 "agent_id": agent_id,
             }
         )
@@ -156,9 +180,7 @@ class _FakeReadStore:
     async def get_asset_by_ip(self, ip: str):
         return None
 
-    async def get_threat_vectors(
-        self, hours: int = 24, agent_id: str | None = None
-    ) -> list[dict]:
+    async def get_threat_vectors(self, hours: int = 24, agent_id: str | None = None) -> list[dict]:
         self.calls.append({"hours": hours, "agent_id": agent_id, "endpoint": "vectors"})
         return [
             {
@@ -172,9 +194,7 @@ class _FakeReadStore:
             }
         ]
 
-    async def get_threat_signals(
-        self, hours: int = 24, agent_id: str | None = None
-    ) -> dict:
+    async def get_threat_signals(self, hours: int = 24, agent_id: str | None = None) -> dict:
         self.calls.append({"hours": hours, "agent_id": agent_id})
         return {
             "severity": 0.5,
@@ -277,7 +297,10 @@ def test_read_endpoints_require_api_key():
         assert client.get("/threat/vectors").status_code == 401
         assert client.get("/threat/catalog").status_code == 401
         response = client.get(
-            "/alerts", headers={"X-API-Key": "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3"}
+            "/alerts",
+            headers={
+                "X-API-Key": "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3"
+            },
         )
     assert response.status_code == 200
 
@@ -305,7 +328,10 @@ def test_stats_overview_returns_counters():
     app = _build_app_with_store(store)
     with TestClient(app) as client:
         response = client.get(
-            "/stats/overview", headers={"X-API-Key": "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3"}
+            "/stats/overview",
+            headers={
+                "X-API-Key": "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3"
+            },
         )
     assert response.status_code == 200
     data = response.json()
@@ -325,7 +351,10 @@ def test_stats_sensors_returns_aggregated_agents():
     with TestClient(app) as client:
         assert client.get("/stats/sensors").status_code == 401
         response = client.get(
-            "/stats/sensors", headers={"X-API-Key": "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3"}
+            "/stats/sensors",
+            headers={
+                "X-API-Key": "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3"
+            },
         )
     assert response.status_code == 200
     data = response.json()
@@ -347,7 +376,9 @@ def test_stats_sensors_filter_by_agent_id():
     with TestClient(app) as client:
         response = client.get(
             "/stats/sensors?agent_id=agent-1",
-            headers={"X-API-Key": "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3"},
+            headers={
+                "X-API-Key": "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3"
+            },
         )
     assert response.status_code == 200
     data = response.json()
@@ -361,7 +392,10 @@ def test_alerts_filter_by_source_ip():
     app = _build_app_with_store(store)
     with TestClient(app) as client:
         response = client.get(
-            "/alerts?source_ip=1.2.3.4", headers={"X-API-Key": "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3"}
+            "/alerts?source_ip=1.2.3.4",
+            headers={
+                "X-API-Key": "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3"
+            },
         )
     assert response.status_code == 200
     data = response.json()
@@ -457,7 +491,10 @@ def test_resolve_agent_clients_from_settings():
     clients = resolve_agent_clients(settings)
     assert set(clients) == {"agent-1", "agent-2"}
     assert clients["agent-1"]._base_url == "http://agent-1:9100"
-    assert clients["agent-1"]._api_key == "f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7"
+    assert (
+        clients["agent-1"]._api_key
+        == "f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7"
+    )
 
 
 def test_build_block_row_expiry():

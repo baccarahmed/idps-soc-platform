@@ -163,7 +163,9 @@ async def ingest_idps(request: Request) -> dict:
             item_agent_id = label
         else:
             item_agent_id = (
-                (item.get("agent_id") or fallback_agent_id) if isinstance(item, dict) else fallback_agent_id
+                (item.get("agent_id") or fallback_agent_id)
+                if isinstance(item, dict)
+                else fallback_agent_id
             )
         event = from_idps_alert(item, agent_id=item_agent_id)
         if event is None:

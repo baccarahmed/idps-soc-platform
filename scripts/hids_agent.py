@@ -67,7 +67,9 @@ _USERADD_RE = re.compile(r"new user:\s*name=(?P<user>[^,\s]+)", re.IGNORECASE)
 _SUDOERS_RE = re.compile(r"(?:sudoers|visudo|sudoedit)", re.IGNORECASE)
 _APACHE_CLIENT_RE = re.compile(r"\[client (?P<ip>[0-9a-fA-F.:]+):(?P<port>\d+)\]")
 _APACHE_FILE_RE = re.compile(r"(?P<file>/[\w./-]+\.(?:php|phtml|php5|py|jsp|asp|aspx))")
-_APACHE_LEVEL_RE = re.compile(r"\[(?:php|core|authz_core|proxy|ssl)?:?(?:error|crit|warn|alert)\]", re.IGNORECASE)
+_APACHE_LEVEL_RE = re.compile(
+    r"\[(?:php|core|authz_core|proxy|ssl)?:?(?:error|crit|warn|alert)\]", re.IGNORECASE
+)
 
 
 def _now_iso(ts: float | None = None) -> str:
@@ -79,9 +81,7 @@ def _event(**fields: Any) -> dict[str, Any]:
     return {key: value for key, value in fields.items() if value is not None}
 
 
-def parse_auth_line(
-    line: str, host: str = "", ts: float | None = None
-) -> dict[str, Any] | None:
+def parse_auth_line(line: str, host: str = "", ts: float | None = None) -> dict[str, Any] | None:
     """Transforme une ligne auth.log en evenement HIDS normalisable."""
     if not line or not line.strip():
         return None
@@ -402,11 +402,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--api-key", default=os.environ.get("SOC_API_KEY", ""))
     parser.add_argument("--auth-log", default=DEFAULT_AUTH_LOG)
     parser.add_argument("--apache-error", default=DEFAULT_APACHE_ERROR)
-    parser.add_argument("--watch", action="append", default=None, help="repertoire surveille (repetable)")
+    parser.add_argument(
+        "--watch", action="append", default=None, help="repertoire surveille (repetable)"
+    )
     parser.add_argument("--state-file", default=DEFAULT_STATE_FILE)
     parser.add_argument("--interval", type=int, default=30)
     parser.add_argument("--once", action="store_true", help="un seul cycle puis sortie")
-    parser.add_argument("--dry-run", action="store_true", help="affiche les evenements sans les envoyer")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="affiche les evenements sans les envoyer"
+    )
     parser.add_argument("--from-start", action="store_true", help="relire les logs depuis le debut")
     return parser
 

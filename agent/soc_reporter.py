@@ -78,8 +78,7 @@ def alert_payload(detection: dict, agent_id: str) -> dict:
         "protocol": detection.get("protocol"),
         "rule_id": detection.get("rule_id"),
         "message": detection.get("message") or detection.get("raw_message"),
-        "mitre_technique": detection.get("mitre_technique")
-        or detection.get("_mitre_technique"),
+        "mitre_technique": detection.get("mitre_technique") or detection.get("_mitre_technique"),
         "ml_score": detection.get("ml_score"),
         # Option B : champs HTTP (NIDS) et hote (HIDS) transmis au SOC.
         "http_method": detection.get("http_method"),
@@ -109,7 +108,10 @@ class SocReporter:
         self._max_retries = max_retries
         logger.info(
             "SocReporter initialise : url=%s agent_id=%s timeout=%.1fs max_retries=%d",
-            self._url, self._agent_id, self._timeout, self._max_retries,
+            self._url,
+            self._agent_id,
+            self._timeout,
+            self._max_retries,
         )
 
     def report(self, detections: list[dict]) -> int:
@@ -120,7 +122,7 @@ class SocReporter:
         reste "meilleur effort" et ne bloque jamais la detection locale.
         """
         if not detections:
-            print(f"[SocReporter] liste vide, rien a envoyer", flush=True)
+            print("[SocReporter] liste vide, rien a envoyer", flush=True)
             return 0
 
         # Log detaille de chaque detection a envoyer
@@ -180,8 +182,12 @@ class SocReporter:
                 last_exc = exc
                 backoff = min(0.5 * 2 ** (attempt - 1), 4.0)
                 print(
-                    f"[SocReporter] ERREUR transitoire (tentative {attempt}/{self._max_retries}) : {exc} "
-                    f"retry dans {backoff:.1f}s" if attempt < self._max_retries else f" : {exc}",
+                    (
+                        f"[SocReporter] ERREUR transitoire (tentative {attempt}/{self._max_retries}) : {exc} "
+                        f"retry dans {backoff:.1f}s"
+                        if attempt < self._max_retries
+                        else f" : {exc}"
+                    ),
                     flush=True,
                 )
                 if attempt < self._max_retries:

@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 """Test predictions after ML training."""
+
 from agent.ml_model import MLModel
 
 ml = MLModel(model_type="RandomForest")
@@ -37,9 +38,15 @@ print(f"Accuracy : {ml.last_accuracy}")
 
 # Vérifier quels types sont maintenant détectés
 detected = []
-if pred_syn == 1: detected.append("syn_flood")
-if pred_port == 1: detected.append("port_scan")  
-if pred_udp == 1: detected.append("udp_flood")
-if pred_arp == 1: detected.append("arp_spoofing")
+if pred_syn == 1:
+    detected.append("syn_flood")
+if pred_port == 1:
+    detected.append("port_scan")
+if pred_udp == 1:
+    detected.append("udp_flood")
+if pred_arp == 1:
+    detected.append("arp_spoofing")
 
-print(f"Attaques détectées par le modèle entraîné: {detected if detected else 'Aucune des 4 types testées'}")
+print(
+    f"Attaques détectées par le modèle entraîné: {detected if detected else 'Aucune des 4 types testées'}"
+)

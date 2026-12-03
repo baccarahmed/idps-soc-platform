@@ -23,7 +23,6 @@ pytest.importorskip("shap")
 import agent.ml_ensemble as ml_ensemble_module  # noqa: E402
 from agent.drift_monitor import FeatureDriftMonitor  # noqa: E402
 
-
 # --------------------------------------------------------------------------- fixtures
 
 
@@ -74,9 +73,7 @@ def test_shap_explains_confirmed_alert(ensemble_env: Path) -> None:
 
     assert ensemble.shap_explainer is not None, "TreeExplainer non initialise"
 
-    prediction, confidence, contributions = ensemble.predict_with_explanation(
-        _attack_features()
-    )
+    prediction, confidence, contributions = ensemble.predict_with_explanation(_attack_features())
     assert prediction == 1
     assert confidence >= ensemble.confidence_threshold
     assert contributions, "Aucune contribution SHAP retournee"
@@ -101,9 +98,7 @@ def test_shap_not_computed_on_normal_traffic(
 
     monkeypatch.setattr(ensemble, "explain_with_shap", _counted_explain)
 
-    prediction, _confidence, contributions = ensemble.predict_with_explanation(
-        _normal_features()
-    )
+    prediction, _confidence, contributions = ensemble.predict_with_explanation(_normal_features())
     assert prediction == 0
     assert contributions is None
     assert calls == []

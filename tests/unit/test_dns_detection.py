@@ -15,7 +15,6 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 from soc_platform.config.loader import load_playbooks, load_rules
-from soc_platform.config.models import Rule
 from soc_platform.correlation.engine import CorrelationEngine
 from soc_platform.normalizer.idps_adapter import (
     EVENT_TYPE_MAP,
@@ -24,7 +23,12 @@ from soc_platform.normalizer.idps_adapter import (
 )
 from soc_platform.normalizer.schema import NormalizedEvent
 
-RULES_DIR = __import__("pathlib").Path(__file__).resolve().parent.parent.parent / "soc_platform" / "config" / "rules"
+RULES_DIR = (
+    __import__("pathlib").Path(__file__).resolve().parent.parent.parent
+    / "soc_platform"
+    / "config"
+    / "rules"
+)
 
 T0 = datetime(2032, 1, 1, 0, 0, tzinfo=UTC)
 
@@ -137,7 +141,12 @@ def test_dns_rules_load_valid() -> None:
 
 def test_dns_playbooks_load_valid() -> None:
     """Les playbooks DNS se chargent avec les bonnes etapes."""
-    playbooks = load_playbooks(__import__("pathlib").Path(__file__).resolve().parent.parent.parent / "soc_platform" / "config" / "playbooks")
+    playbooks = load_playbooks(
+        __import__("pathlib").Path(__file__).resolve().parent.parent.parent
+        / "soc_platform"
+        / "config"
+        / "playbooks"
+    )
     by_id = {p.id: p for p in playbooks}
     assert "block_dns_exfiltration" in by_id
     assert "block_dns_tunneling" in by_id
@@ -146,7 +155,11 @@ def test_dns_playbooks_load_valid() -> None:
     assert exfil_pb.trigger == "auto"
     assert exfil_pb.requires_approval is True
     assert [s.action for s in exfil_pb.steps] == [
-        "block_ip", "set_status", "set_status", "set_status", "notify"
+        "block_ip",
+        "set_status",
+        "set_status",
+        "set_status",
+        "notify",
     ]
 
     tunnel_pb = by_id["block_dns_tunneling"]

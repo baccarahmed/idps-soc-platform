@@ -55,7 +55,7 @@ def collect(base_url: str, api_key: str | None, hours: int) -> dict[str, dict[st
         "alerts": "/alerts?limit=200",
     }
     return {
-        name: dict(zip(("status", "data"), api_get(base_url, path, api_key)))
+        name: dict(zip(("status", "data"), api_get(base_url, path, api_key), strict=False))
         for name, path in endpoints.items()
     }
 
@@ -68,10 +68,7 @@ def _select_rules(source: dict[str, Any]) -> list[dict[str, Any]]:
     data = source.get("data")
     if not isinstance(data, list):
         return []
-    return [
-        rule for rule in data
-        if isinstance(rule, dict) and rule.get("id") in REQUIRED_RULES
-    ]
+    return [rule for rule in data if isinstance(rule, dict) and rule.get("id") in REQUIRED_RULES]
 
 
 def _select_playbooks(source: dict[str, Any]) -> list[dict[str, Any]]:
@@ -79,7 +76,8 @@ def _select_playbooks(source: dict[str, Any]) -> list[dict[str, Any]]:
     if not isinstance(data, list):
         return []
     return [
-        playbook for playbook in data
+        playbook
+        for playbook in data
         if isinstance(playbook, dict) and playbook.get("id") in REQUIRED_PLAYBOOKS
     ]
 
@@ -138,17 +136,13 @@ def build_deliverables(
     manifest = {
         **common,
         "files": files,
-        "endpoints": {
-            name: source.get("status") for name, source in sources.items()
-        },
+        "endpoints": {name: source.get("status") for name, source in sources.items()},
         "summary": {
             **checks["summary"],
             "rules_loaded": len(rules),
             "playbooks_loaded": len(playbooks),
             "hybrid_alerts": int(hybrid.get("alerts") or 0),
-            "endpoints_failed": sum(
-                1 for source in sources.values() if not _ok(source)
-            ),
+            "endpoints_failed": sum(1 for source in sources.values() if not _ok(source)),
         },
     }
     return manifest, payloads, checks
@@ -156,28 +150,30 @@ def build_deliverables(
 
 def render_index(manifest: dict[str, Any]) -> str:
     summary = manifest["summary"]
-    return "\n".join([
-        "# Livrables TP1 / TP2 — index",
-        "",
-        f"- Généré le : {manifest['generated_at']}",
-        f"- API : {manifest['soc_url']}",
-        f"- Fenêtre : {manifest['hours']} h",
-        f"- Règles Option B chargées : {summary['rules_loaded']}/{len(REQUIRED_RULES)}",
-        f"- Playbooks Option B chargés : {summary['playbooks_loaded']}/{len(REQUIRED_PLAYBOOKS)}",
-        f"- Alertes hybrides : {summary['hybrid_alerts']}",
-        "",
-        "| Fichier | Contenu |",
-        "|---|---|",
-        "| `L1_synthese.md` | Conformité, dérogation et contrôles |",
-        "| `L2_nids.json` | Volumes NIDS/SIEM, alertes, top sources |",
-        "| `L3_hids.json` | Agrégats HIDS et vue SOC unifiée |",
-        "| `L4_correlation.json` | Alertes hybrides, règles et playbooks |",
-        "| `manifest.json` | Traçabilité des endpoints et de la fenêtre |",
-        "",
-        "> Les données absentes sont conservées telles quelles (statut HTTP et "
-        "message d'erreur) : un livrable ne masque jamais une collecte échouée.",
-        "",
-    ])
+    return "\n".join(
+        [
+            "# Livrables TP1 / TP2 — index",
+            "",
+            f"- Généré le : {manifest['generated_at']}",
+            f"- API : {manifest['soc_url']}",
+            f"- Fenêtre : {manifest['hours']} h",
+            f"- Règles Option B chargées : {summary['rules_loaded']}/{len(REQUIRED_RULES)}",
+            f"- Playbooks Option B chargés : {summary['playbooks_loaded']}/{len(REQUIRED_PLAYBOOKS)}",
+            f"- Alertes hybrides : {summary['hybrid_alerts']}",
+            "",
+            "| Fichier | Contenu |",
+            "|---|---|",
+            "| `L1_synthese.md` | Conformité, dérogation et contrôles |",
+            "| `L2_nids.json` | Volumes NIDS/SIEM, alertes, top sources |",
+            "| `L3_hids.json` | Agrégats HIDS et vue SOC unifiée |",
+            "| `L4_correlation.json` | Alertes hybrides, règles et playbooks |",
+            "| `manifest.json` | Traçabilité des endpoints et de la fenêtre |",
+            "",
+            "> Les données absentes sont conservées telles quelles (statut HTTP et "
+            "message d'erreur) : un livrable ne masque jamais une collecte échouée.",
+            "",
+        ]
+    )
 
 
 def write_deliverables(
@@ -187,9 +183,7 @@ def write_deliverables(
     output_dir: Path,
 ) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / "L1_synthese.md").write_text(
-        render_markdown(checks), encoding="utf-8"
-    )
+    (output_dir / "L1_synthese.md").write_text(render_markdown(checks), encoding="utf-8")
     for name, payload in payloads.items():
         (output_dir / f"{name}.json").write_text(
             json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -201,9 +195,7 @@ def write_deliverables(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="Exporte les livrables L1–L4 des TP1/TP2."
-    )
+    parser = argparse.ArgumentParser(description="Exporte les livrables L1–L4 des TP1/TP2.")
     parser.add_argument(
         "--soc-url",
         default=os.environ.get("SOC_URL", "http://localhost:8001"),
@@ -216,11 +208,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--hours", type=int, default=24, help="fenêtre d'analyse (1..720)")
     parser.add_argument(
-        "--output-dir", default=str(DEFAULT_OUTPUT_DIR),
+        "--output-dir",
+        default=str(DEFAULT_OUTPUT_DIR),
         help="répertoire de sortie (défaut : deliverables/tp)",
     )
     parser.add_argument(
-        "--no-strict", dest="strict", action="store_false",
+        "--no-strict",
+        dest="strict",
+        action="store_false",
         help="retourne 0 même si un endpoint est en échec",
     )
     parser.set_defaults(strict=True)
@@ -230,9 +225,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = build_parser().parse_args()
     hours = min(max(args.hours, 1), 720)
-    manifest, payloads, checks = build_deliverables(
-        args.soc_url, args.api_key or None, hours
-    )
+    manifest, payloads, checks = build_deliverables(args.soc_url, args.api_key or None, hours)
     output_dir = Path(args.output_dir)
     write_deliverables(manifest, payloads, checks, output_dir)
 

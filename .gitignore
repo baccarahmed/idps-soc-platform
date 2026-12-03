@@ -6,8 +6,20 @@
 # --- Modeles et donnees entrainees ---
 *.pkl
 *.joblib
+*.onnx
 data/ml/*
 !data/ml/.gitkeep
+
+# --- Datasets et artefacts de capture volumineux (non versionnes) ---
+data/*.csv
+data/*.pcap
+data/*.pcapng
+dump.rdb
+drift_reference.pdf
+
+# --- Rapports builds (generes) ---
+rapport/*.pdf
+rapport/build/
 
 # --- Bases de donnees ---
 *.db

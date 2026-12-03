@@ -15,13 +15,16 @@ TS = 1700000000.123456
 
 # --- Extraction : parite des champs entre protocole ---------------------------
 
+
 def _keys(d):
     return set(d.keys())
 
 
 def test_tcp_extraction():
-    pkt = Ether() / IP(src="10.0.0.1", dst="10.0.0.2", proto=6) / TCP(
-        sport=1234, dport=80, flags="S", seq=42
+    pkt = (
+        Ether()
+        / IP(src="10.0.0.1", dst="10.0.0.2", proto=6)
+        / TCP(sport=1234, dport=80, flags="S", seq=42)
     )
     d = extract_packet_data(pkt, TS)
 
@@ -37,9 +40,7 @@ def test_tcp_extraction():
 
 
 def test_udp_extraction():
-    pkt = Ether() / IP(src="10.0.0.1", dst="10.0.0.2", proto=17) / UDP(
-        sport=5353, dport=53
-    )
+    pkt = Ether() / IP(src="10.0.0.1", dst="10.0.0.2", proto=17) / UDP(sport=5353, dport=53)
     d = extract_packet_data(pkt, TS)
 
     assert d["protocol"] == "UDP"
@@ -65,8 +66,9 @@ def test_icmp_extraction():
 
 
 def test_arp_extraction_has_mac():
-    pkt = Ether() / ARP(psrc="10.0.0.1", pdst="10.0.0.2",
-                        hwsrc="aa:bb:cc:dd:ee:01", hwdst="aa:bb:cc:dd:ee:02")
+    pkt = Ether() / ARP(
+        psrc="10.0.0.1", pdst="10.0.0.2", hwsrc="aa:bb:cc:dd:ee:01", hwdst="aa:bb:cc:dd:ee:02"
+    )
     d = extract_packet_data(pkt, TS)
 
     assert d["protocol"] == "ARP"
@@ -93,9 +95,7 @@ def test_non_ip_traffic_is_unknown_not_crash():
 def test_ipv6_extraction():
     from scapy.all import IPv6
 
-    pkt = Ether() / IPv6(src="fe80::1", dst="fe80::2", nh=6) / TCP(
-        sport=1, dport=2, flags="S"
-    )
+    pkt = Ether() / IPv6(src="fe80::1", dst="fe80::2", nh=6) / TCP(sport=1, dport=2, flags="S")
     d = extract_packet_data(pkt, TS)
 
     assert d["src_ip"] == "fe80::1"
@@ -104,15 +104,14 @@ def test_ipv6_extraction():
 
 # --- Extraction : contrat de forme (indispensable pour le rejeu) ---------------
 
+
 def test_tcp_and_udp_share_identical_key_set():
     """Les deux chemins d'ingestion doivent produire le meme schema.
 
     Si un paquet non-TCP n'a pas la cle 'tcp_flags', l'insertion en base ou le
     rejeu echoueront sur une KeyError plus tard, loin de sa cause.
     """
-    tcp = extract_packet_data(
-        Ether() / IP(src="1.1.1.1", dst="2.2.2.2") / TCP(flags="S"), TS
-    )
+    tcp = extract_packet_data(Ether() / IP(src="1.1.1.1", dst="2.2.2.2") / TCP(flags="S"), TS)
     udp = extract_packet_data(
         Ether() / IP(src="1.1.1.1", dst="2.2.2.2") / UDP(sport=1, dport=2), TS
     )
@@ -127,23 +126,35 @@ def test_timestamp_is_exactly_injected_not_regenerated():
     l'instant de rejeu et les seuils de detection exploseraient.
     """
     ancient = 1000.0
-    d = extract_packet_data(
-        Ether() / IP(src="1.1.1.1", dst="2.2.2.2") / TCP(flags="S"), ancient
-    )
+    d = extract_packet_data(Ether() / IP(src="1.1.1.1", dst="2.2.2.2") / TCP(flags="S"), ancient)
     assert d["timestamp"] == ancient
 
 
 # --- Liste blanche de blocage --------------------------------------------------
 
-@pytest.mark.parametrize("ip", ["127.0.0.1", "::1", "169.254.1.1", "fe80::1",
-                                "0.0.0.0", "255.255.255.255", "224.0.0.1",
-                                "N/A", "", "pas-une-ip"])
+
+@pytest.mark.parametrize(
+    "ip",
+    [
+        "127.0.0.1",
+        "::1",
+        "169.254.1.1",
+        "fe80::1",
+        "0.0.0.0",
+        "255.255.255.255",
+        "224.0.0.1",
+        "N/A",
+        "",
+        "pas-une-ip",
+    ],
+)
 def test_non_blockable_addresses(ip):
     assert is_blockable_ip(ip) is False
 
 
-@pytest.mark.parametrize("ip", ["203.0.113.5", "8.8.8.8", "10.0.0.66",
-                                "172.16.4.4", "192.168.1.10"])
+@pytest.mark.parametrize(
+    "ip", ["203.0.113.5", "8.8.8.8", "10.0.0.66", "172.16.4.4", "192.168.1.10"]
+)
 def test_blockable_addresses(ip):
     """Une IP publique comme une IP privee d'attaque doivent rester bloquables.
 

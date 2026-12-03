@@ -1,6 +1,6 @@
-import urllib.request
 import json
 import traceback
+import urllib.request
 
 # Test blocking an IP via the SOC API
 data = json.dumps({'ip': '192.168.1.100', 'ttl_seconds': 3600, 'reason': 'test_block'}).encode()

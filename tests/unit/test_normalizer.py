@@ -129,7 +129,9 @@ def test_schema_dict_excludes_nones():
 def test_normalize_event_type_known_labels():
     """Les libellés bruts du capteur IDPS sont convertis en codes courts."""
     assert normalize_event_type("SYN Flood détecté (501 paquets syn en 5s).") == "syn_flood"
-    assert normalize_event_type("Scan de Ports détecté (20 ports différents en 10s).") == "port_scan"
+    assert (
+        normalize_event_type("Scan de Ports détecté (20 ports différents en 10s).") == "port_scan"
+    )
     assert normalize_event_type("UDP Flood détecté (700 paquets UDP en 5s).") == "udp_flood"
     assert normalize_event_type("ARP Spoofing détecté.") == "arp_spoofing"
     assert normalize_event_type("ssh_auth_failure") == "ssh_auth_failure"

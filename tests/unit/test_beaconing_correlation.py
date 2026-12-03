@@ -12,9 +12,14 @@ PLAYBOOKS_DIR = Path(__file__).resolve().parents[2] / "soc_platform" / "config" 
 
 
 def test_beaconing_and_ml_labels_are_normalized() -> None:
-    assert normalize_event_type("Balisage C2 détecté (beaconing) vers 10.0.0.1:443") == "c2_beaconing"
+    assert (
+        normalize_event_type("Balisage C2 détecté (beaconing) vers 10.0.0.1:443") == "c2_beaconing"
+    )
     assert normalize_event_type("Balisage C2 détecté par ML vers 10.0.0.1:443") == "c2_beaconing"
-    assert normalize_event_type("Anomalie comportementale (IA) détectée (confiance 0.92)") == "ml_anomaly"
+    assert (
+        normalize_event_type("Anomalie comportementale (IA) détectée (confiance 0.92)")
+        == "ml_anomaly"
+    )
 
 
 def test_rules_and_playbooks_load_without_blocking_actions() -> None:

@@ -1,6 +1,6 @@
+import logging
 import os
 import queue
-import logging
 import sys
 import threading
 import time
@@ -22,7 +22,7 @@ if _PROJECT_ROOT not in sys.path:
 try:
     from agent.detection import DetectionEngine
     from agent.logger import Logger
-    from agent.ml_ensemble import MLEnsemble  # Nouveau modèle d'ensemble hybride
+    from agent.ml_ensemble import MLEnsemble  # Nouveau modèle d'ensemble hybride  # noqa: F401
     from agent.ml_model import MLModel
     from agent.prevention import PreventionSystem
     from agent.sniffing import PacketSniffer
@@ -37,6 +37,7 @@ except ImportError as e:
 PACKET_QUEUE = queue.Queue()
 # Queue pour la communication thread-safe entre le moteur de détection et la GUI
 GUI_QUEUE = queue.Queue()
+
 
 class IDPS_Core:
     """
@@ -54,13 +55,13 @@ class IDPS_Core:
         self.prevention = PreventionSystem()
 
         # 2. Initialisation du système ML (entraîne si le modèle n'existe pas)
-        self.ml_model = MLModel(model_type='RandomForest')
+        self.ml_model = MLModel(model_type="RandomForest")
         if not self.ml_model.is_trained:
             print("Entraînement du modèle ML requis...")
             # Entraînement dans un thread séparé pour ne pas bloquer l'interface
             ml_thread = threading.Thread(target=self.ml_model.train_model, args=(2000,))
             ml_thread.start()
-            ml_thread.join() # Attendre la fin de l'entraînement pour continuer
+            ml_thread.join()  # Attendre la fin de l'entraînement pour continuer
 
         # 3. Initialisation du moteur de détection
         self.detection_engine = DetectionEngine(self.ml_model, self.prevention, self.logger)
@@ -94,14 +95,19 @@ class IDPS_Core:
                 packet, data = PACKET_QUEUE.get(timeout=0.1)
 
                 # Vérifie si l'IP source est bloquée avant l'analyse complète
-                ip_src = data.get('src_ip')
+                ip_src = data.get("src_ip")
                 if ip_src and self.prevention.is_blocked(ip_src):
                     # Cooldown pour ne pas inonder les logs avec des messages de drop
                     current_time = time.time()
-                    if ip_src not in self.recent_blocked_logs or current_time - self.recent_blocked_logs[ip_src] > 30:
+                    if (
+                        ip_src not in self.recent_blocked_logs
+                        or current_time - self.recent_blocked_logs[ip_src] > 30
+                    ):
                         self.recent_blocked_logs[ip_src] = current_time
                         # Log l'événement de drop (seulement une fois toutes les 30s)
-                        log_message = self.logger.log_event(ip_src, "BLOCKED (Packet Dropped)", "drop", "Low")
+                        log_message = self.logger.log_event(
+                            ip_src, "BLOCKED (Packet Dropped)", "drop", "Low"
+                        )
                         # Le score ML n'est pas évalué pour un paquet déjà bloqué.
                         data["_ml_score"] = None
                         # Envoie à la GUI pour affichage dans le tableau
@@ -116,7 +122,7 @@ class IDPS_Core:
                 # Journalisation et action si nécessaire
                 if decision != "monitor" or "Normal" not in attack_type:
                     # Action IPS : Blocage automatique si demandé
-                    if decision == "block" and ip_src and ip_src != 'N/A':
+                    if decision == "block" and ip_src and ip_src != "N/A":
                         if self.prevention.block_ip(ip_src):
                             # On s'assure que la GUI reçoit bien l'info de blocage
                             decision = "block"
@@ -126,7 +132,9 @@ class IDPS_Core:
                     # a déclenché l'alerte. Transporté vers le SOC via ``data``.
                     ml_score = self.detection_engine.last_ml_score
                     data["_ml_score"] = ml_score
-                    log_message = self.logger.log_event(ip_src, attack_type, decision, severity, ml_score=ml_score)
+                    log_message = self.logger.log_event(
+                        ip_src, attack_type, decision, severity, ml_score=ml_score
+                    )
 
                     # Mise à jour GUI (Alerte ou Log)
                     GUI_QUEUE.put((data, log_message, decision))
@@ -138,10 +146,10 @@ class IDPS_Core:
                 continue
             except Exception as e:
                 # On ignore l'exception Empty même si elle arrive sous une autre forme
-                if type(e).__name__ == 'Empty':
+                if type(e).__name__ == "Empty":
                     continue
                 _logger.exception("Erreur critique dans la boucle d'analyse: %s", e)
-                time.sleep(1) # Attendre plus longtemps en cas d'erreur critique
+                time.sleep(1)  # Attendre plus longtemps en cas d'erreur critique
 
     def start_monitoring(self, interface: str | None = None):
         """
@@ -171,8 +179,11 @@ class IDPS_Core:
         # analyst_senior, flag ML_RETRAINING_APPROVED=1) vérifiée dans
         # MLModel.retrain_on_new_data().
         if os.environ.get("APP_ENV", "development").lower() == "production":
-            print("Production : ré-entraînement ML continu désactivé (approbation humaine requise).")
+            print(
+                "Production : ré-entraînement ML continu désactivé (approbation humaine requise)."
+            )
         else:
+
             def _retrain_loop():
                 import time as _time
 
@@ -249,7 +260,7 @@ class IDPS_Core:
         try:
             safe_path = self._validate_export_path(filepath)
             with open(self.logger.LOG_FILE) as src:
-                with open(safe_path, 'w') as dst:
+                with open(safe_path, "w") as dst:
                     dst.write(src.read())
         except Exception as e:
             print(f"Erreur lors de l'exportation des logs: {e}")
@@ -271,8 +282,8 @@ class IDPS_Core:
             get_blocked_ips_cb=self.prevention.get_blocked_ips,
             export_logs_cb=self.export_logs_to_file,
             clear_logs_cb=self.logger.clear_logs,
-            packet_queue=GUI_QUEUE, # Utilise la queue dédiée à la GUI
-            available_interfaces=available_ifaces
+            packet_queue=GUI_QUEUE,  # Utilise la queue dédiée à la GUI
+            available_interfaces=available_ifaces,
         )
 
         # Démarrage de la boucle principale de la GUI
@@ -284,15 +295,17 @@ class IDPS_Core:
         finally:
             self.stop_monitoring()
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     # Vérification des privilèges Administrateur / Root
     is_admin = False
     if hasattr(os, "geteuid"):
-        is_admin = (os.geteuid() == 0)
+        is_admin = os.geteuid() == 0
     else:
         import ctypes
+
         try:
-            is_admin = (ctypes.windll.shell32.IsUserAnAdmin() != 0)
+            is_admin = ctypes.windll.shell32.IsUserAnAdmin() != 0
         except:
             is_admin = False
 
@@ -314,7 +327,7 @@ if __name__ == '__main__':
         print("2. Bloquer des IPs au niveau du pare-feu (netsh)")
         print("3. Scanner le réseau local (requêtes ARP)")
         print("-" * 60)
-        if os.name == 'nt':
+        if os.name == "nt":
             print("Veuillez relancer votre terminal (PowerShell/CMD) en mode 'Administrateur'.")
         else:
             print("Veuillez exécuter avec 'sudo python3 main.py'")

@@ -103,9 +103,7 @@ def test_score_expose_et_reutilise_sans_nouvelle_inference(engine) -> None:
 
     # Plusieurs paquets dans la fenêtre de cache : aucune inférence supplémentaire.
     for delta in (1.0, 2.0, 5.0, ML_SCORE_TTL - 0.1):
-        engine._check_ml_anomaly(
-            _data(1000.0 + delta), include_explanation=False, score_only=True
-        )
+        engine._check_ml_anomaly(_data(1000.0 + delta), include_explanation=False, score_only=True)
     assert engine.ml_ensemble.calls == 1
     assert engine.last_ml_score == 0.87
 

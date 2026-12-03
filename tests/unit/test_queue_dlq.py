@@ -12,8 +12,6 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
-
 from soc_platform.collector.queue import InMemoryQueue, RedisStreamQueue
 from soc_platform.collector.worker import run_worker
 from soc_platform.config.settings import Settings
@@ -81,13 +79,9 @@ class _TestQueue:
         return None
 
 
-async def _run_worker_for(
-    queue, persist, max_retries: int, poll_ms: int, duration: float
-) -> None:
+async def _run_worker_for(queue, persist, max_retries: int, poll_ms: int, duration: float) -> None:
     """Lance le worker pendant ``duration`` secondes puis l'arrete proprement."""
-    task = asyncio.create_task(
-        run_worker(queue, persist, max_retries=max_retries, poll_ms=poll_ms)
-    )
+    task = asyncio.create_task(run_worker(queue, persist, max_retries=max_retries, poll_ms=poll_ms))
     await asyncio.sleep(duration)
     task.cancel()
     try:
@@ -136,9 +130,7 @@ def test_worker_sends_to_dlq_after_max_retries() -> None:
         raise RuntimeError("db down")
 
     queue = _TestQueue([("m1", {"ip": "1.2.3.4", "type": "ssh_auth_failure"})])
-    asyncio.run(
-        _run_worker_for(queue, persist_fail, max_retries=3, poll_ms=10, duration=0.35)
-    )
+    asyncio.run(_run_worker_for(queue, persist_fail, max_retries=3, poll_ms=10, duration=0.35))
 
     assert len(queue.dlq) == 1
     assert queue.dlq[0]["ip"] == "1.2.3.4"
@@ -154,9 +146,7 @@ def test_worker_acks_on_success_no_dlq() -> None:
         return len(events)
 
     queue = _TestQueue([("m1", {"ip": "1.2.3.4"})])
-    asyncio.run(
-        _run_worker_for(queue, persist_ok, max_retries=3, poll_ms=10, duration=0.25)
-    )
+    asyncio.run(_run_worker_for(queue, persist_ok, max_retries=3, poll_ms=10, duration=0.25))
 
     assert "m1" in queue.acked
     assert queue.dlq == []

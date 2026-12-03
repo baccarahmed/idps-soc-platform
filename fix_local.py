@@ -1,4 +1,4 @@
-with open('C:\\Users\\bacca\\Desktop\\projects\\idps_project_v2\\idps_project_v2\\idps_project\\soc_platform\\api\\server.py', 'r') as f:
+with open('C:\\Users\\bacca\\Desktop\\projects\\idps_project_v2\\idps_project_v2\\idps_project\\soc_platform\\api\\server.py') as f:
     content = f.read()
 old_marker = 'outcome = await block_fn_obj(fake_alert, None, {\"ttl_seconds\": ttl, \"reason\": reason})'
 new_marker = 'outcome = await block_fn_obj(ip, ttl, reason)'

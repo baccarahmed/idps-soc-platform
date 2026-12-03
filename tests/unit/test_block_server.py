@@ -51,9 +51,11 @@ class FakeBlocker:
 def _generate_test_cert(tmp_path: Path) -> tuple[str, str]:
     """Genere un certificat auto-signe temporaire pour les tests (sans openssl)."""
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    subject = issuer = x509.Name([
-        x509.NameAttribute(NameOID.COMMON_NAME, "localhost"),
-    ])
+    subject = issuer = x509.Name(
+        [
+            x509.NameAttribute(NameOID.COMMON_NAME, "localhost"),
+        ]
+    )
     cert = (
         x509.CertificateBuilder()
         .subject_name(subject)
@@ -86,8 +88,12 @@ def server(tmp_path):
     blocker = FakeBlocker()
     cert_file, key_file = _generate_test_cert(tmp_path)
     srv = make_server(
-        "127.0.0.1", 0, blocker, api_key="secret",
-        cert_file=cert_file, key_file=key_file,
+        "127.0.0.1",
+        0,
+        blocker,
+        api_key="secret",
+        cert_file=cert_file,
+        key_file=key_file,
     )
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
     thread.start()
@@ -104,9 +110,7 @@ def _call(srv, method, path, body=None, key: str | None = "secret"):
     headers = {"X-API-Key": key} if key is not None else {}
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(
-            request, timeout=5, context=_TEST_SSL_CONTEXT
-        ) as response:
+        with urllib.request.urlopen(request, timeout=5, context=_TEST_SSL_CONTEXT) as response:
             return response.status, json.loads(response.read() or b"{}")
     except urllib.error.HTTPError as exc:
         return exc.code, json.loads(exc.read() or b"{}")

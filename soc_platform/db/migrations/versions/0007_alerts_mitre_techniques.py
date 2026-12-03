@@ -13,8 +13,8 @@ pipeline ne persistait auparavant que la première.
 
 from __future__ import annotations
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision = "0007_alerts_mitre_techniques"
@@ -27,8 +27,7 @@ def upgrade() -> None:
     op.add_column("alerts", sa.Column("mitre_techniques", JSONB(), nullable=True))
     # Backfill depuis l'ancienne colonne (séparateur virgule historique, jamais
     # utilisé en production mais toléré pour les données importées).
-    op.execute(
-        """
+    op.execute("""
         UPDATE alerts
         SET mitre_techniques = to_jsonb(
             ARRAY(
@@ -38,8 +37,7 @@ def upgrade() -> None:
             )
         )
         WHERE mitre_technique IS NOT NULL
-        """
-    )
+        """)
 
 
 def downgrade() -> None:

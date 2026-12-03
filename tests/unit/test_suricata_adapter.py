@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from soc_platform.collector.suricata_adapter import (
-    InMemoryDeduplicator,
     SEVERITY_MAP,
+    InMemoryDeduplicator,
     map_eve_alert,
 )
 

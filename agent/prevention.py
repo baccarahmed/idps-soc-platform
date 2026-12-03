@@ -2,7 +2,6 @@
 # listes d'arguments (mode liste, pas de shell) sur netsh/iptables pour
 # eviter toute injection de commande. L'IP est validee par _valid_ip
 # (ipaddress) avant d'atteindre le pare-feu.
-import ipaddress
 import os
 import platform
 import subprocess
@@ -70,7 +69,7 @@ class PreventionSystem:
         safe_path = self._validate_blacklist_path(self.BLACKLIST_FILE)
         if os.path.exists(safe_path):
             with open(safe_path) as f:
-                ips = [line.strip() for line in f if line.strip() and not line.startswith('#')]
+                ips = [line.strip() for line in f if line.strip() and not line.startswith("#")]
                 for ip in ips:
                     if ip not in self.blocked_ips:
                         self.blocked_ips.add(ip)
@@ -81,7 +80,7 @@ class PreventionSystem:
         Sauvegarde la liste noire actuelle dans le fichier texte.
         """
         safe_path = self._validate_blacklist_path(self.BLACKLIST_FILE)
-        with open(safe_path, 'w') as f:
+        with open(safe_path, "w") as f:
             for ip in sorted(list(self.blocked_ips)):
                 f.write(f"{ip}\n")
 
@@ -101,16 +100,20 @@ class PreventionSystem:
             if system == "Windows":
                 rule_name = f"IDPS_Block_{ip}"
                 cmd = [
-                    'netsh', 'advfirewall', 'firewall', 'show', 'rule',
-                    f'name={rule_name}',
+                    "netsh",
+                    "advfirewall",
+                    "firewall",
+                    "show",
+                    "rule",
+                    f"name={rule_name}",
                 ]
                 result = subprocess.run(cmd, capture_output=True)
                 # netsh retourne 0 si la règle existe, non-zéro sinon
-                exists = (result.returncode == 0)
+                exists = result.returncode == 0
             elif system == "Linux":
-                cmd = ['iptables', '-C', 'INPUT', '-s', ip, '-j', 'DROP']
+                cmd = ["iptables", "-C", "INPUT", "-s", ip, "-j", "DROP"]
                 result = subprocess.run(cmd, capture_output=True)
-                exists = (result.returncode == 0)
+                exists = result.returncode == 0
         except Exception:
             exists = False
 
@@ -127,7 +130,7 @@ class PreventionSystem:
         Supporte Windows (netsh) et Linux (iptables).
         """
         if ip == "127.0.0.1" or ip == "::1":
-            return # Ne jamais bloquer l'interface loopback
+            return  # Ne jamais bloquer l'interface loopback
 
         system = platform.system()
         try:
@@ -139,9 +142,15 @@ class PreventionSystem:
                         print(f"Règle pare-feu déjà présente pour {ip} (cache).")
                         return
                     cmd = [
-                        'netsh', 'advfirewall', 'firewall', 'add', 'rule',
-                        f'name={rule_name}', 'dir=in', 'action=block',
-                        f'remoteip={ip}',
+                        "netsh",
+                        "advfirewall",
+                        "firewall",
+                        "add",
+                        "rule",
+                        f"name={rule_name}",
+                        "dir=in",
+                        "action=block",
+                        f"remoteip={ip}",
                     ]
                 else:
                     # Ne pas tenter de supprimer une règle qui n'existe pas
@@ -149,8 +158,12 @@ class PreventionSystem:
                         print(f"Aucune règle pare-feu à supprimer pour {ip} (cache).")
                         return
                     cmd = [
-                        'netsh', 'advfirewall', 'firewall', 'delete', 'rule',
-                        f'name={rule_name}',
+                        "netsh",
+                        "advfirewall",
+                        "firewall",
+                        "delete",
+                        "rule",
+                        f"name={rule_name}",
                     ]
 
                 # SECURITE (P0-4) : shell=False (liste d'arguments) pour eviter
@@ -159,21 +172,32 @@ class PreventionSystem:
                 result = subprocess.run(cmd, capture_output=True)
 
                 if result.returncode != 0:
-                    stderr = result.stderr.decode('utf-8', errors='ignore').strip()
+                    stderr = result.stderr.decode("utf-8", errors="ignore").strip()
                     # On ignore les erreurs de suppression si la règle n'existe pas
                     # ou les erreurs d'ajout si la règle existe déjà (code 1)
                     if not stderr:
                         if block:
                             # Tentative silencieuse de vérifier si c'est "déjà existant"
                             check_cmd = [
-                                'netsh', 'advfirewall', 'firewall', 'show', 'rule',
-                                f'name={rule_name}',
+                                "netsh",
+                                "advfirewall",
+                                "firewall",
+                                "show",
+                                "rule",
+                                f"name={rule_name}",
                             ]
                             check_res = subprocess.run(check_cmd, capture_output=True)
                             if check_res.returncode != 0:
-                                print(f"Erreur pare-feu Windows: Privilèges Administrateur probablement manquants (code {result.returncode})")
+                                print(
+                                    f"Erreur pare-feu Windows: Privilèges Administrateur probablement manquants (code {result.returncode})"
+                                )
                         pass
-                    elif ' rule name= ' in stderr or 'не найден' in stderr or 'not found' in stderr.lower() or 'already exists' in stderr.lower():
+                    elif (
+                        " rule name= " in stderr
+                        or "не найден" in stderr
+                        or "not found" in stderr.lower()
+                        or "already exists" in stderr.lower()
+                    ):
                         pass
                     else:
                         print(f"Erreur pare-feu Windows: {stderr}")
@@ -186,11 +210,11 @@ class PreventionSystem:
 
             elif system == "Linux":
                 action = "-A" if block else "-D"
-                cmd = f'iptables {action} INPUT -s {ip} -j DROP'
+                cmd = f"iptables {action} INPUT -s {ip} -j DROP"
                 result = subprocess.run(cmd.split(), capture_output=True)
                 if result.returncode != 0:
-                    stderr = result.stderr.decode('utf-8', errors='ignore').strip()
-                    if 'No chain/target/match' not in stderr and 'Bad rule' not in stderr:
+                    stderr = result.stderr.decode("utf-8", errors="ignore").strip()
+                    if "No chain/target/match" not in stderr and "Bad rule" not in stderr:
                         print(f"Erreur pare-feu Linux: {stderr}")
                 else:
                     self._invalidate_cache(ip)
@@ -248,10 +272,13 @@ class PreventionSystem:
             # On forge un paquet RST en inversant source et destination
             # On utilise une vérification simple pour éviter getaddrinfo failed sur des IPs mal formées
             import ipaddress
+
             ipaddress.ip_address(src_ip)
             ipaddress.ip_address(dst_ip)
 
-            rst_packet = IP(src=dst_ip, dst=src_ip) / TCP(sport=dst_port, dport=src_port, flags="R", seq=seq)
+            rst_packet = IP(src=dst_ip, dst=src_ip) / TCP(
+                sport=dst_port, dport=src_port, flags="R", seq=seq
+            )
             send(rst_packet, verbose=0)
             print(f"TCP RST envoyé à {src_ip}:{src_port} pour protéger {dst_ip}")
         except ValueError:
@@ -267,7 +294,7 @@ class PreventionSystem:
         :param ip: L'adresse IP à vérifier.
         :return: True si l'IP est bloquée, False sinon.
         """
-        if not ip or ip == 'N/A':
+        if not ip or ip == "N/A":
             return False
         return ip.strip() in self.blocked_ips
 
@@ -277,8 +304,9 @@ class PreventionSystem:
         """
         return self.blocked_ips
 
+
 # Exemple d'utilisation (pour les tests)
-if __name__ == '__main__':
+if __name__ == "__main__":
     ps = PreventionSystem()
     print(f"IPs bloquées initiales: {ps.get_blocked_ips()}")
 

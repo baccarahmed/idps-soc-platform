@@ -15,10 +15,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from soc_platform.collector.worker import run_worker
 from soc_platform.config.settings import Settings
 from soc_platform.correlation.engine import CorrelationEngine
 from soc_platform.correlation.state import MemoryStateBackend
-from soc_platform.collector.worker import run_worker
 
 T0 = datetime(2032, 1, 1, 0, 0, tzinfo=UTC)
 
@@ -128,8 +128,9 @@ def test_shared_backend_detects_burst_split_across_two_instances() -> None:
     engine_b = CorrelationEngine([], backend=shared)
 
     # Charge la regle reelle ssh_bruteforce depuis les YAML.
-    from soc_platform.config.loader import load_rules
     from pathlib import Path
+
+    from soc_platform.config.loader import load_rules
 
     rules_dir = Path(__file__).resolve().parent.parent.parent / "soc_platform" / "config" / "rules"
     rules = load_rules(rules_dir)

@@ -16,14 +16,30 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from functools import wraps
 from hashlib import sha256
-from typing import Any, Callable, TypeVar
+from typing import Any, TypeVar
 
-from sqlalchemy import String, cast, delete, desc, distinct, func, or_, select, update, text
+from sqlalchemy import String, cast, delete, desc, distinct, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from soc_platform.db.models import (
+    Action,
+    Agent,
+    Alert,
+    Asset,
+    AttackPhase,
+    BlockedIP,
+    Enrichment,
+    Event,
+    Incident,
+    IncidentStatus,
+    IncidentTransition,
+    Observable,
+    SeverityLevel,
+)
 from soc_platform.normalizer.idps_adapter import normalize_event_type
 
 logger = logging.getLogger(__name__)
@@ -73,24 +89,6 @@ def async_retry(
 
     return decorator
 
-from soc_platform.db.models import (
-    Action,
-    Agent,
-    Alert,
-    Asset,
-    AttackPhase,
-    BlockedIP,
-    Enrichment,
-    Event,
-    Incident,
-    IncidentStatus,
-    IncidentTransition,
-    Observable,
-    Playbook,
-    PlaybookRun,
-    SeverityLevel,
-)
-from soc_platform.normalizer.idps_adapter import normalize_event_type
 
 _FINGERPRINT_FIELDS = (
     "agent_id",
@@ -166,8 +164,8 @@ class AsyncEventStore:
         ]
         if not rows:
             return
-        statement = pg_insert(Agent).values(rows).on_conflict_do_nothing(
-            index_elements=["agent_id"]
+        statement = (
+            pg_insert(Agent).values(rows).on_conflict_do_nothing(index_elements=["agent_id"])
         )
         async with self._engine.begin() as conn:
             await conn.execute(statement)
@@ -199,7 +197,11 @@ class AsyncEventStore:
             await self.upsert_agents(agent_ids)
 
         for event in events:
-            row = {key: value for key, value in event.items() if value is not None and key in event_columns}
+            row = {
+                key: value
+                for key, value in event.items()
+                if value is not None and key in event_columns
+            }
             # Redis stocke toutes les valeurs en chaine ; caster les colonnes
             # numeriques vers leur type cible pour éviter l'erreur asyncpg
             # "invalid input for query argument $N: '64863' (str object ... integer)".
@@ -221,8 +223,10 @@ class AsyncEventStore:
             ts = row.get("timestamp")
             if isinstance(ts, str):
                 row["timestamp"] = datetime.fromisoformat(ts.replace("Z", "+00:00"))
-            statement = pg_insert(Event).values(row).on_conflict_do_nothing(
-                index_elements=["agent_id", "fingerprint", "timestamp"]
+            statement = (
+                pg_insert(Event)
+                .values(row)
+                .on_conflict_do_nothing(index_elements=["agent_id", "fingerprint", "timestamp"])
             )
             async with self._engine.begin() as conn:
                 result = await conn.execute(statement)
@@ -271,6 +275,7 @@ class AsyncEventStore:
         de la table events.
         """
         from hashlib import sha256
+
         from sqlalchemy import text
 
         # Declarer l'agent en amont pour satisfaire la FK (agent_id -> agents)
@@ -376,7 +381,9 @@ class AsyncEventStore:
             row = result.first()
         return int(row[0]) if row else 0
 
-    async def has_enrichment(self, incident_id: int, source: str, observable_value: str | None = None) -> bool:
+    async def has_enrichment(
+        self, incident_id: int, source: str, observable_value: str | None = None
+    ) -> bool:
         """Idempotence best-effort: evite de dupliquer un enrichissement identique."""
         stmt = select(Enrichment.enrichment_id).where(
             Enrichment.incident_id == incident_id,
@@ -414,12 +421,7 @@ class AsyncEventStore:
         les champs utiles à l'analyste (IP, type, règle, hôte, utilisateur, message,
         technique MITRE). Les jokers sont échappés : la saisie reste littérale.
         """
-        stmt = (
-            select(Event)
-            .order_by(desc(Event.timestamp))
-            .limit(min(limit, 500))
-            .offset(offset)
-        )
+        stmt = select(Event).order_by(desc(Event.timestamp)).limit(min(limit, 500)).offset(offset)
         if source_ip:
             stmt = stmt.where(Event.source_ip == source_ip)
         if event_type:
@@ -477,12 +479,7 @@ class AsyncEventStore:
         agent_id: str | None = None,
     ) -> list[dict]:
         """Liste des alertes de correlation avec filtres optionnels."""
-        stmt = (
-            select(Alert)
-            .order_by(desc(Alert.ts))
-            .limit(min(limit, 500))
-            .offset(offset)
-        )
+        stmt = select(Alert).order_by(desc(Alert.ts)).limit(min(limit, 500)).offset(offset)
         if source_ip:
             stmt = stmt.where(Alert.source_ip == source_ip)
         if rule_id:
@@ -551,7 +548,10 @@ class AsyncEventStore:
             return await self.get_incident(incident_id)
         async with self._engine.begin() as conn:
             result = await conn.execute(
-                update(Incident).where(Incident.incident_id == incident_id).values(**values).returning(Incident.incident_id)
+                update(Incident)
+                .where(Incident.incident_id == incident_id)
+                .values(**values)
+                .returning(Incident.incident_id)
             )
             row = result.first()
         if row is None:
@@ -614,7 +614,10 @@ class AsyncEventStore:
             return await self.get_alert(alert_id)
         async with self._engine.begin() as conn:
             result = await conn.execute(
-                update(Alert).where(Alert.alert_id == alert_id).values(**values).returning(Alert.alert_id)
+                update(Alert)
+                .where(Alert.alert_id == alert_id)
+                .values(**values)
+                .returning(Alert.alert_id)
             )
             row = result.first()
         if row is None:
@@ -651,24 +654,25 @@ class AsyncEventStore:
         """Recupere un blocage par identifiant (workflow d'approbation F-03)."""
         async with self._engine.begin() as conn:
             row = (
-                await conn.execute(
-                    select(BlockedIP).where(BlockedIP.blocked_id == blocked_id)
-                )
-            ).mappings().first()
+                (await conn.execute(select(BlockedIP).where(BlockedIP.blocked_id == blocked_id)))
+                .mappings()
+                .first()
+            )
         if row is None:
             return None
         # select(BlockedIP).mappings() expose les colonnes directement :
         # RowMapping supporte l'acces par attribut attendu par _blocked_to_dict.
         return self._blocked_to_dict(row)
 
-    async def get_blocked_by_ip(
-        self, agent_id: str, ip: str
-    ) -> dict | None:
+    async def get_blocked_by_ip(self, agent_id: str, ip: str) -> dict | None:
         """Recupere un blocage par agent et IP (pour retrouver le blocked_id
         apres une insertion)."""
-        stmt = select(BlockedIP).where(
-            BlockedIP.agent_id == agent_id, BlockedIP.ip == ip
-        ).order_by(desc(BlockedIP.blocked_at)).limit(1)
+        stmt = (
+            select(BlockedIP)
+            .where(BlockedIP.agent_id == agent_id, BlockedIP.ip == ip)
+            .order_by(desc(BlockedIP.blocked_at))
+            .limit(1)
+        )
         async with self._engine.begin() as conn:
             result = await conn.execute(stmt)
             row = result.mappings().first()
@@ -676,9 +680,7 @@ class AsyncEventStore:
             return None
         return self._blocked_to_dict(row)
 
-    async def update_block_status(
-        self, blocked_id: int, new_status: str
-    ) -> dict | None:
+    async def update_block_status(self, blocked_id: int, new_status: str) -> dict | None:
         """Met a jour le statut d'un blocage (pending -> approved/rejected).
 
         Retourne le dictionnaire mis a jour, ou None si le blocage n'existe pas.
@@ -695,10 +697,10 @@ class AsyncEventStore:
             # l'agent, l'IP et la raison du blocage a appliquer. mappings()
             # evite le probleme asyncpg sur row[0] retournant un int.
             row = (
-                await conn.execute(
-                    select(BlockedIP).where(BlockedIP.blocked_id == blocked_id)
-                )
-            ).mappings().first()
+                (await conn.execute(select(BlockedIP).where(BlockedIP.blocked_id == blocked_id)))
+                .mappings()
+                .first()
+            )
         if row is None:
             return {"blocked_id": blocked_id, "status": new_status}
         return self._blocked_to_dict(row)
@@ -709,15 +711,19 @@ class AsyncEventStore:
         """Declare ou met a jour des actifs dans l'inventaire (BF02)."""
         if not assets:
             return
-        statement = pg_insert(Asset).values(assets).on_conflict_do_update(
-            index_elements=["ip"],
-            set_={
-                "hostname": pg_insert(Asset).excluded.hostname,
-                "owner": pg_insert(Asset).excluded.owner,
-                "criticality": pg_insert(Asset).excluded.criticality,
-                "tags": pg_insert(Asset).excluded.tags,
-                "last_seen": pg_insert(Asset).excluded.last_seen,
-            },
+        statement = (
+            pg_insert(Asset)
+            .values(assets)
+            .on_conflict_do_update(
+                index_elements=["ip"],
+                set_={
+                    "hostname": pg_insert(Asset).excluded.hostname,
+                    "owner": pg_insert(Asset).excluded.owner,
+                    "criticality": pg_insert(Asset).excluded.criticality,
+                    "tags": pg_insert(Asset).excluded.tags,
+                    "last_seen": pg_insert(Asset).excluded.last_seen,
+                },
+            )
         )
         async with self._engine.begin() as conn:
             await conn.execute(statement)
@@ -751,8 +757,8 @@ class AsyncEventStore:
     async def get_stats_overview(self, agent_id: str | None = None) -> dict:
         """Indicateurs cles pour le tableau de bord sante reseau (aggregation SQL)."""
         total_events = await self._scalar(
-            select(func.count(Event.event_id))
-            .where(Event.agent_id == agent_id) if agent_id
+            select(func.count(Event.event_id)).where(Event.agent_id == agent_id)
+            if agent_id
             else select(func.count(Event.event_id))
         )
 
@@ -760,20 +766,20 @@ class AsyncEventStore:
             """Incidents liés à un agent via la table alerts (pas de colonne directe)."""
             stmt = select(func.count(distinct(Incident.incident_id)))
             if agent_id:
-                stmt = stmt.join(
-                    Alert, Alert.incident_id == Incident.incident_id
-                ).where(Alert.agent_id == agent_id)
+                stmt = stmt.join(Alert, Alert.incident_id == Incident.incident_id).where(
+                    Alert.agent_id == agent_id
+                )
             return stmt
 
         total_incidents = await self._scalar(_incident_stmt())
         total_alerts = await self._scalar(
-            select(func.count(Alert.alert_id))
-            .where(Alert.agent_id == agent_id) if agent_id
+            select(func.count(Alert.alert_id)).where(Alert.agent_id == agent_id)
+            if agent_id
             else select(func.count(Alert.alert_id))
         )
         total_blocked = await self._scalar(
-            select(func.count(BlockedIP.blocked_id))
-            .where(BlockedIP.agent_id == agent_id) if agent_id
+            select(func.count(BlockedIP.blocked_id)).where(BlockedIP.agent_id == agent_id)
+            if agent_id
             else select(func.count(BlockedIP.blocked_id))
         )
         critical_incidents = await self._scalar(
@@ -793,12 +799,10 @@ class AsyncEventStore:
 
     async def get_stats_by_segment(self, agent_id: str | None = None) -> list[dict]:
         """Repartition des evenements par segment (groupe par agent_id)."""
-        stmt = (
-            select(
-                Event.agent_id,
-                func.count(Event.event_id).label("event_count"),
-                func.max(Event.timestamp).label("last_seen"),
-            )
+        stmt = select(
+            Event.agent_id,
+            func.count(Event.event_id).label("event_count"),
+            func.max(Event.timestamp).label("last_seen"),
         )
         if agent_id:
             stmt = stmt.where(Event.agent_id == agent_id)
@@ -807,12 +811,14 @@ class AsyncEventStore:
             result = await conn.execute(stmt)
         rows = []
         for agent_id, count, last_seen in result.all():
-            rows.append({
-                "agent_id": agent_id,
-                "segment": agent_id,  # sera remplace par segment_for_agent cote API
-                "event_count": int(count),
-                "last_seen": last_seen.isoformat() if last_seen else None,
-            })
+            rows.append(
+                {
+                    "agent_id": agent_id,
+                    "segment": agent_id,  # sera remplace par segment_for_agent cote API
+                    "event_count": int(count),
+                    "last_seen": last_seen.isoformat() if last_seen else None,
+                }
+            )
         return rows
 
     async def get_stats_alerts_by_severity(self, agent_id: str | None = None) -> list[dict]:
@@ -841,20 +847,23 @@ class AsyncEventStore:
             for event_type, count in result.all()
         ]
 
-    async def get_stats_top_source_ips(self, limit: int = 10, agent_id: str | None = None) -> list[dict]:
+    async def get_stats_top_source_ips(
+        self, limit: int = 10, agent_id: str | None = None
+    ) -> list[dict]:
         """Top des IP sources d'alertes (aggregation SQL, graphe barres horizontales)."""
-        stmt = (
-            select(Alert.source_ip, func.count(Alert.alert_id).label("count"))
-            .where(Alert.source_ip.is_not(None))
+        stmt = select(Alert.source_ip, func.count(Alert.alert_id).label("count")).where(
+            Alert.source_ip.is_not(None)
         )
         if agent_id:
             stmt = stmt.where(Alert.agent_id == agent_id)
-        stmt = stmt.group_by(Alert.source_ip).order_by(func.count(Alert.alert_id).desc()).limit(min(limit, 50))
+        stmt = (
+            stmt.group_by(Alert.source_ip)
+            .order_by(func.count(Alert.alert_id).desc())
+            .limit(min(limit, 50))
+        )
         async with self._engine.begin() as conn:
             result = await conn.execute(stmt)
-        return [
-            {"ip": str(ip), "count": int(count)} for ip, count in result.all()
-        ]
+        return [{"ip": str(ip), "count": int(count)} for ip, count in result.all()]
 
     async def get_stats_timeline(self, hours: int = 24, agent_id: str | None = None) -> list[dict]:
         """Evenements par tranche horaire (aggregation SQL, graphe ligne)."""
@@ -871,9 +880,7 @@ class AsyncEventStore:
             for hour, count in result.all()
         ]
 
-    async def get_stats_hids_overview(
-        self, hours: int = 24, agent_id: str | None = None
-    ) -> dict:
+    async def get_stats_hids_overview(self, hours: int = 24, agent_id: str | None = None) -> dict:
         """Agregat HIDS (TP2) : auth.log, FIM, webshell, comptes, Apache.
 
         Une seule requete groupee par ``event_type`` plus une par hote evite de
@@ -881,15 +888,11 @@ class AsyncEventStore:
         sont retournees a zero pour que la vue affiche toujours le meme contrat.
         """
         since = datetime.now(UTC) - timedelta(hours=hours)
-        type_stmt = select(
-            Event.event_type, func.count(Event.event_id).label("count")
-        ).where(
+        type_stmt = select(Event.event_type, func.count(Event.event_id).label("count")).where(
             Event.timestamp >= since,
             Event.event_type.in_(HIDS_EVENT_TYPES),
         )
-        host_stmt = select(
-            Event.host, func.count(Event.event_id).label("count")
-        ).where(
+        host_stmt = select(Event.host, func.count(Event.event_id).label("count")).where(
             Event.timestamp >= since,
             Event.event_type.in_(HIDS_EVENT_TYPES),
             Event.host.is_not(None),
@@ -897,30 +900,22 @@ class AsyncEventStore:
         if agent_id:
             type_stmt = type_stmt.where(Event.agent_id == agent_id)
             host_stmt = host_stmt.where(Event.agent_id == agent_id)
-        type_stmt = type_stmt.group_by(Event.event_type).order_by(
-            func.count(Event.event_id).desc()
-        )
+        type_stmt = type_stmt.group_by(Event.event_type).order_by(func.count(Event.event_id).desc())
         host_stmt = (
-            host_stmt.group_by(Event.host)
-            .order_by(func.count(Event.event_id).desc())
-            .limit(20)
+            host_stmt.group_by(Event.host).order_by(func.count(Event.event_id).desc()).limit(20)
         )
         async with self._engine.begin() as conn:
             type_result = await conn.execute(type_stmt)
             host_result = await conn.execute(host_stmt)
 
         counts = {
-            str(event_type or "unknown"): int(count)
-            for event_type, count in type_result.all()
+            str(event_type or "unknown"): int(count) for event_type, count in type_result.all()
         }
         categories = {
             category: counts.get(event_type, 0)
             for event_type, category in _HIDS_CATEGORY_BY_EVENT.items()
         }
-        hosts = [
-            {"host": str(host), "count": int(count)}
-            for host, count in host_result.all()
-        ]
+        hosts = [{"host": str(host), "count": int(count)} for host, count in host_result.all()]
         return {
             "window_hours": hours,
             "total": sum(counts.values()),
@@ -929,9 +924,7 @@ class AsyncEventStore:
             "hosts": hosts,
         }
 
-    async def get_stats_soc_unified(
-        self, hours: int = 24, agent_id: str | None = None
-    ) -> dict:
+    async def get_stats_soc_unified(self, hours: int = 24, agent_id: str | None = None) -> dict:
         """Vue unifiee NIDS + HIDS (TP2) : volumes par famille et alertes hybrides.
 
         Les alertes ``hybrid_nids_hids`` proviennent de la correlation entre les
@@ -939,24 +932,18 @@ class AsyncEventStore:
         """
         since = datetime.now(UTC) - timedelta(hours=hours)
         all_types = NIDS_EVENT_TYPES + HIDS_EVENT_TYPES
-        type_stmt = select(
-            Event.event_type, func.count(Event.event_id).label("count")
-        ).where(
+        type_stmt = select(Event.event_type, func.count(Event.event_id).label("count")).where(
             Event.timestamp >= since,
             Event.event_type.in_(all_types),
         )
         if agent_id:
             type_stmt = type_stmt.where(Event.agent_id == agent_id)
-        type_stmt = type_stmt.group_by(Event.event_type).order_by(
-            func.count(Event.event_id).desc()
-        )
+        type_stmt = type_stmt.group_by(Event.event_type).order_by(func.count(Event.event_id).desc())
 
         hybrid_stmt = select(func.count(Alert.alert_id)).where(
             Alert.rule_id == "hybrid_nids_hids", Alert.ts >= since
         )
-        ip_stmt = select(
-            Alert.source_ip, func.count(Alert.alert_id).label("count")
-        ).where(
+        ip_stmt = select(Alert.source_ip, func.count(Alert.alert_id).label("count")).where(
             Alert.rule_id == "hybrid_nids_hids",
             Alert.ts >= since,
             Alert.source_ip.is_not(None),
@@ -965,9 +952,7 @@ class AsyncEventStore:
             hybrid_stmt = hybrid_stmt.where(Alert.agent_id == agent_id)
             ip_stmt = ip_stmt.where(Alert.agent_id == agent_id)
         ip_stmt = (
-            ip_stmt.group_by(Alert.source_ip)
-            .order_by(func.count(Alert.alert_id).desc())
-            .limit(20)
+            ip_stmt.group_by(Alert.source_ip).order_by(func.count(Alert.alert_id).desc()).limit(20)
         )
 
         async with self._engine.begin() as conn:
@@ -976,8 +961,7 @@ class AsyncEventStore:
             ip_result = await conn.execute(ip_stmt)
 
         counts = {
-            str(event_type or "unknown"): int(count)
-            for event_type, count in type_result.all()
+            str(event_type or "unknown"): int(count) for event_type, count in type_result.all()
         }
         nids_by_type = {
             event_type: counts[event_type]
@@ -1012,15 +996,20 @@ class AsyncEventStore:
         )
         if agent_id:
             stmt = stmt.where(Event.agent_id == agent_id)
-        stmt = stmt.where(Event.protocol.is_not(None)).group_by(Event.protocol).order_by(func.count(Event.event_id).desc())
+        stmt = (
+            stmt.where(Event.protocol.is_not(None))
+            .group_by(Event.protocol)
+            .order_by(func.count(Event.event_id).desc())
+        )
         async with self._engine.begin() as conn:
             result = await conn.execute(stmt)
         return [
-            {"protocol": str(protocol), "count": int(count)}
-            for protocol, count in result.all()
+            {"protocol": str(protocol), "count": int(count)} for protocol, count in result.all()
         ]
 
-    async def get_stats_top_dest_ports(self, limit: int = 20, agent_id: str | None = None) -> list[dict]:
+    async def get_stats_top_dest_ports(
+        self, limit: int = 20, agent_id: str | None = None
+    ) -> list[dict]:
         """Ports destination les plus ciblés (graphe barres horizontales)."""
         stmt = select(
             Event.dest_port,
@@ -1028,14 +1017,19 @@ class AsyncEventStore:
         )
         if agent_id:
             stmt = stmt.where(Event.agent_id == agent_id)
-        stmt = stmt.where(Event.dest_port.is_not(None)).group_by(Event.dest_port).order_by(func.count(Event.event_id).desc()).limit(min(limit, 100))
+        stmt = (
+            stmt.where(Event.dest_port.is_not(None))
+            .group_by(Event.dest_port)
+            .order_by(func.count(Event.event_id).desc())
+            .limit(min(limit, 100))
+        )
         async with self._engine.begin() as conn:
             result = await conn.execute(stmt)
-        return [
-            {"port": int(port), "count": int(count)} for port, count in result.all()
-        ]
+        return [{"port": int(port), "count": int(count)} for port, count in result.all()]
 
-    async def get_stats_top_source_ips_events(self, limit: int = 20, agent_id: str | None = None) -> list[dict]:
+    async def get_stats_top_source_ips_events(
+        self, limit: int = 20, agent_id: str | None = None
+    ) -> list[dict]:
         """IP sources les plus émettrices d'événements (graphe barres horizontales)."""
         stmt = select(
             Event.source_ip,
@@ -1043,12 +1037,15 @@ class AsyncEventStore:
         )
         if agent_id:
             stmt = stmt.where(Event.agent_id == agent_id)
-        stmt = stmt.where(Event.source_ip.is_not(None)).group_by(Event.source_ip).order_by(func.count(Event.event_id).desc()).limit(min(limit, 100))
+        stmt = (
+            stmt.where(Event.source_ip.is_not(None))
+            .group_by(Event.source_ip)
+            .order_by(func.count(Event.event_id).desc())
+            .limit(min(limit, 100))
+        )
         async with self._engine.begin() as conn:
             result = await conn.execute(stmt)
-        return [
-            {"ip": str(ip), "count": int(count)} for ip, count in result.all()
-        ]
+        return [{"ip": str(ip), "count": int(count)} for ip, count in result.all()]
 
     async def get_stats_alerts_by_attack_type(self, agent_id: str | None = None) -> list[dict]:
         """Répartition des alertes par type d'attaque (graphe barres verticales)."""
@@ -1062,32 +1059,36 @@ class AsyncEventStore:
         async with self._engine.begin() as conn:
             result = await conn.execute(stmt)
         return [
-            {"attack_type": attack_type, "count": int(count)}
-            for attack_type, count in result.all()
+            {"attack_type": attack_type, "count": int(count)} for attack_type, count in result.all()
         ]
 
-    async def get_stats_top_attackers(self, limit: int = 20, agent_id: str | None = None) -> list[dict]:
+    async def get_stats_top_attackers(
+        self, limit: int = 20, agent_id: str | None = None
+    ) -> list[dict]:
         """Top attaquants : nombre d'alertes + sévérité max par IP source."""
-        stmt = (
-            select(
-                Alert.source_ip,
-                func.count(Alert.alert_id).label("count"),
-                func.max(Alert.severity).label("max_severity"),
-            )
-            .where(Alert.source_ip.is_not(None))
-        )
+        stmt = select(
+            Alert.source_ip,
+            func.count(Alert.alert_id).label("count"),
+            func.max(Alert.severity).label("max_severity"),
+        ).where(Alert.source_ip.is_not(None))
         if agent_id:
             stmt = stmt.where(Alert.agent_id == agent_id)
-        stmt = stmt.group_by(Alert.source_ip).order_by(func.count(Alert.alert_id).desc()).limit(min(limit, 100))
+        stmt = (
+            stmt.group_by(Alert.source_ip)
+            .order_by(func.count(Alert.alert_id).desc())
+            .limit(min(limit, 100))
+        )
         async with self._engine.begin() as conn:
             result = await conn.execute(stmt)
         rows = []
         for ip, count, max_severity in result.all():
-            rows.append({
-                "ip": str(ip),
-                "alert_count": int(count),
-                "max_severity": str(max_severity.value) if max_severity else "Info",
-            })
+            rows.append(
+                {
+                    "ip": str(ip),
+                    "alert_count": int(count),
+                    "max_severity": str(max_severity.value) if max_severity else "Info",
+                }
+            )
         return rows
 
     async def get_stats_enrichments(self, agent_id: str | None = None) -> list[dict]:
@@ -1099,9 +1100,9 @@ class AsyncEventStore:
         if agent_id:
             # Les enrichissements sont rattaches aux incidents, eux-memes lies
             # aux alertes : on rejoint alerts pour respecter le filtre d'agent.
-            stmt = stmt.join(
-                Alert, Alert.incident_id == Enrichment.incident_id
-            ).where(Alert.agent_id == agent_id)
+            stmt = stmt.join(Alert, Alert.incident_id == Enrichment.incident_id).where(
+                Alert.agent_id == agent_id
+            )
         async with self._engine.begin() as conn:
             result = await conn.execute(stmt)
         return [
@@ -1200,7 +1201,9 @@ class AsyncEventStore:
             "blocked_alerts": int(row["blocked_alerts"]),
         }
 
-    async def get_stats_false_positive_rate(self, hours: int = 24, agent_id: str | None = None) -> dict:
+    async def get_stats_false_positive_rate(
+        self, hours: int = 24, agent_id: str | None = None
+    ) -> dict:
         """Taux de faux positifs : proportion d'alertes marquées comme
         faux positif par un analyste."""
         since = datetime.now(UTC) - timedelta(hours=hours)
@@ -1250,9 +1253,26 @@ class AsyncEventStore:
             """)
         # Techniques MITRE ATT&CK de référence couramment ciblées par un IDPS/SOC.
         reference_techniques = [
-            "T1048.003", "T1071.004", "T1110", "T1190", "T1021", "T1071",
-            "T1059", "T1486", "T1490", "T1078", "T1003", "T1027", "T1055",
-            "T1053", "T1070", "T1136", "T1194", "T1203", "T1204", "T1210",
+            "T1048.003",
+            "T1071.004",
+            "T1110",
+            "T1190",
+            "T1021",
+            "T1071",
+            "T1059",
+            "T1486",
+            "T1490",
+            "T1078",
+            "T1003",
+            "T1027",
+            "T1055",
+            "T1053",
+            "T1070",
+            "T1136",
+            "T1194",
+            "T1203",
+            "T1204",
+            "T1210",
         ]
         async with self._engine.begin() as conn:
             result = await conn.execute(stmt, params)
@@ -1266,7 +1286,9 @@ class AsyncEventStore:
             "reference_techniques": total_ref,
         }
 
-    async def get_stats_critical_assets_attacks(self, limit: int = 10, agent_id: str | None = None) -> list[dict]:
+    async def get_stats_critical_assets_attacks(
+        self, limit: int = 10, agent_id: str | None = None
+    ) -> list[dict]:
         """Top des actifs critiques (criticality='critical') ayant généré
         des alertes, avec le nombre d'alertes et la sévérité max."""
         params: dict = {"limit": limit}
@@ -1291,18 +1313,22 @@ class AsyncEventStore:
             result = await conn.execute(stmt, params)
         rows = []
         for row in result.mappings().all():
-            rows.append({
-                "ip": row["ip"],
-                "hostname": row["hostname"],
-                "criticality": row["criticality"],
-                "alert_count": int(row["alert_count"]),
-                "max_severity": str(row["max_severity"]) if row["max_severity"] else "Info",
-            })
+            rows.append(
+                {
+                    "ip": row["ip"],
+                    "hostname": row["hostname"],
+                    "criticality": row["criticality"],
+                    "alert_count": int(row["alert_count"]),
+                    "max_severity": str(row["max_severity"]) if row["max_severity"] else "Info",
+                }
+            )
         return rows
 
     # ------------------------------------------------------------------ Feedback faux positif
 
-    async def update_alert_false_positive(self, alert_id: int, is_false_positive: bool) -> dict | None:
+    async def update_alert_false_positive(
+        self, alert_id: int, is_false_positive: bool
+    ) -> dict | None:
         """Marque une alerte comme faux positif (ou non)."""
         stmt = text("""
             UPDATE alerts
@@ -1320,8 +1346,9 @@ class AsyncEventStore:
             "false_positive": bool(row["false_positive"]),
         }
 
-
-    async def get_stats_attacks_timeline(self, hours: int = 24, agent_id: str | None = None) -> list[dict]:
+    async def get_stats_attacks_timeline(
+        self, hours: int = 24, agent_id: str | None = None
+    ) -> list[dict]:
         """Alertes par tranche horaire (graphe ligne, 24h par défaut)."""
         since = datetime.now(UTC) - timedelta(hours=hours)
         bucket = func.date_trunc("hour", Event.timestamp).label("hour")
@@ -1336,7 +1363,9 @@ class AsyncEventStore:
             for hour, count in result.all()
         ]
 
-    async def get_stats_top_dest_ips(self, limit: int = 20, agent_id: str | None = None) -> list[dict]:
+    async def get_stats_top_dest_ips(
+        self, limit: int = 20, agent_id: str | None = None
+    ) -> list[dict]:
         """IP cibles les plus visées (graphe barres horizontales)."""
         stmt = select(
             Event.dest_ip,
@@ -1344,16 +1373,21 @@ class AsyncEventStore:
         )
         if agent_id:
             stmt = stmt.where(Event.agent_id == agent_id)
-        stmt = stmt.where(Event.dest_ip.is_not(None)).group_by(Event.dest_ip).order_by(func.count(Event.event_id).desc()).limit(min(limit, 100))
+        stmt = (
+            stmt.where(Event.dest_ip.is_not(None))
+            .group_by(Event.dest_ip)
+            .order_by(func.count(Event.event_id).desc())
+            .limit(min(limit, 100))
+        )
         async with self._engine.begin() as conn:
             result = await conn.execute(stmt)
-        return [
-            {"ip": str(ip), "count": int(count)} for ip, count in result.all()
-        ]
+        return [{"ip": str(ip), "count": int(count)} for ip, count in result.all()]
 
     # ------------------------------------------------------------------ P2 : Topologie réseau et contexte
 
-    async def get_stats_network_flows(self, hours: int = 24, limit: int = 50, agent_id: str | None = None) -> list[dict]:
+    async def get_stats_network_flows(
+        self, hours: int = 24, limit: int = 50, agent_id: str | None = None
+    ) -> list[dict]:
         """Flux réseau source → destination avec volume et sévérité max.
 
         Retourne les paires (source_ip, dest_ip) les plus actives avec le
@@ -1382,15 +1416,19 @@ class AsyncEventStore:
             result = await conn.execute(stmt, params)
         rows = []
         for row in result.mappings().all():
-            rows.append({
-                "source_ip": str(row["source_ip"]),
-                "dest_ip": str(row["dest_ip"]),
-                "event_count": int(row["event_count"]),
-                "max_severity": str(row["max_severity"]) if row["max_severity"] else "Info",
-            })
+            rows.append(
+                {
+                    "source_ip": str(row["source_ip"]),
+                    "dest_ip": str(row["dest_ip"]),
+                    "event_count": int(row["event_count"]),
+                    "max_severity": str(row["max_severity"]) if row["max_severity"] else "Info",
+                }
+            )
         return rows
 
-    async def get_stats_traffic_direction(self, hours: int = 24, agent_id: str | None = None) -> dict:
+    async def get_stats_traffic_direction(
+        self, hours: int = 24, agent_id: str | None = None
+    ) -> dict:
         """Répartition du trafic Est-Ouest (interne) vs Nord-Sud (externe).
 
         Une IP est considérée comme interne si elle appartient aux plages
@@ -1448,7 +1486,9 @@ class AsyncEventStore:
             "total_events": total,
         }
 
-    async def get_stats_lateral_movement(self, hours: int = 24, limit: int = 20, agent_id: str | None = None) -> list[dict]:
+    async def get_stats_lateral_movement(
+        self, hours: int = 24, limit: int = 20, agent_id: str | None = None
+    ) -> list[dict]:
         """Détection de mouvement latéral : même IP source ciblant plusieurs
         destinations internes distinctes dans un délai court.
 
@@ -1484,16 +1524,24 @@ class AsyncEventStore:
             result = await conn.execute(stmt, params)
         rows = []
         for row in result.mappings().all():
-            rows.append({
-                "source_ip": str(row["source_ip"]),
-                "unique_destinations": int(row["unique_destinations"]),
-                "event_count": int(row["event_count"]),
-                "max_severity": str(row["max_severity"]) if row["max_severity"] else "Info",
-                "risk_level": "critical" if int(row["unique_destinations"]) >= 10 else "high" if int(row["unique_destinations"]) >= 5 else "medium",
-            })
+            rows.append(
+                {
+                    "source_ip": str(row["source_ip"]),
+                    "unique_destinations": int(row["unique_destinations"]),
+                    "event_count": int(row["event_count"]),
+                    "max_severity": str(row["max_severity"]) if row["max_severity"] else "Info",
+                    "risk_level": (
+                        "critical"
+                        if int(row["unique_destinations"]) >= 10
+                        else "high" if int(row["unique_destinations"]) >= 5 else "medium"
+                    ),
+                }
+            )
         return rows
 
-    async def get_stats_risk_score(self, hours: int = 24, limit: int = 20, agent_id: str | None = None) -> list[dict]:
+    async def get_stats_risk_score(
+        self, hours: int = 24, limit: int = 20, agent_id: str | None = None
+    ) -> list[dict]:
         """Score de risque par IP source.
 
         Score = fréquence_alertes × sévérité_max × facteur_criticité_cible.
@@ -1553,14 +1601,24 @@ class AsyncEventStore:
             result = await conn.execute(stmt, params)
         rows = []
         for row in result.mappings().all():
-            rows.append({
-                "source_ip": str(row["source_ip"]),
-                "alert_count": int(row["alert_count"]),
-                "max_severity": str(row["max_severity"]) if row["max_severity"] else "Info",
-                "criticality_factor": float(row["criticality_factor"]),
-                "risk_score": float(row["risk_score"]),
-                "risk_level": "critical" if float(row["risk_score"]) >= 10.0 else "high" if float(row["risk_score"]) >= 5.0 else "medium" if float(row["risk_score"]) >= 2.0 else "low",
-            })
+            rows.append(
+                {
+                    "source_ip": str(row["source_ip"]),
+                    "alert_count": int(row["alert_count"]),
+                    "max_severity": str(row["max_severity"]) if row["max_severity"] else "Info",
+                    "criticality_factor": float(row["criticality_factor"]),
+                    "risk_score": float(row["risk_score"]),
+                    "risk_level": (
+                        "critical"
+                        if float(row["risk_score"]) >= 10.0
+                        else (
+                            "high"
+                            if float(row["risk_score"]) >= 5.0
+                            else "medium" if float(row["risk_score"]) >= 2.0 else "low"
+                        )
+                    ),
+                }
+            )
         return rows
 
     async def get_threat_signals(

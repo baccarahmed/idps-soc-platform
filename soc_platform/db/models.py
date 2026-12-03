@@ -142,7 +142,9 @@ class Event(Base):
     user_name: Mapped[str | None] = mapped_column(Text)
     host: Mapped[str | None] = mapped_column(Text)
     rule_id: Mapped[str | None] = mapped_column(Text)
-    severity: Mapped[SeverityLevel | None] = mapped_column(_pg_enum(SeverityLevel, "severity_level"))
+    severity: Mapped[SeverityLevel | None] = mapped_column(
+        _pg_enum(SeverityLevel, "severity_level")
+    )
     raw_message: Mapped[str | None] = mapped_column(Text)
     mitre_technique: Mapped[str | None] = mapped_column(Text)
 
@@ -168,9 +170,7 @@ class Alert(Base):
 
     __tablename__ = "alerts"
     __table_args__ = (
-        CheckConstraint(
-            "decision IN ('monitor', 'block', 'drop', 'allow')", name="alert_decision"
-        ),
+        CheckConstraint("decision IN ('monitor', 'block', 'drop', 'allow')", name="alert_decision"),
     )
 
     alert_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -321,9 +321,7 @@ class Playbook(Base):
     description: Mapped[str | None] = mapped_column(Text)
     trigger: Mapped[str] = mapped_column(Text, nullable=False, server_default="manual")
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
-    requires_approval: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default="false"
-    )
+    requires_approval: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     definition: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=_now()
@@ -380,7 +378,9 @@ class Rule(Base):
     rule_id: Mapped[str] = mapped_column(Text, primary_key=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
-    severity: Mapped[SeverityLevel | None] = mapped_column(_pg_enum(SeverityLevel, "severity_level"))
+    severity: Mapped[SeverityLevel | None] = mapped_column(
+        _pg_enum(SeverityLevel, "severity_level")
+    )
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     type: Mapped[str] = mapped_column(Text, nullable=False, server_default="frequency")
     definition: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
@@ -415,9 +415,7 @@ class BlockedIP(Base):
     # SECURITE (P4-1) : statut du blocage pour le workflow d'approbation
     # four-eyes. pending = en attente d'approbation humaine,
     # approved = approuve et applique, rejected = refuse par un analyste.
-    status: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default="pending", index=True
-    )
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending", index=True)
     unblocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     unblocked_by: Mapped[str | None] = mapped_column(Text)
 

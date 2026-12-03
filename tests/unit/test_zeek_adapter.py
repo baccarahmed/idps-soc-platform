@@ -13,8 +13,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from soc_platform.normalizer.zeek_adapter import (
-    DNS_FIELDS,
     CONN_FIELDS,
+    DNS_FIELDS,
     from_zeek_conn,
     from_zeek_dns,
     parse_zeek_tsv,

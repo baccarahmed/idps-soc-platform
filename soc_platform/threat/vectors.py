@@ -6,7 +6,8 @@ La taxonomie vient du catalogue YAML validé par ``load_threat_vectors()``.
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from soc_platform.config.models import ThreatVectorCatalog
 

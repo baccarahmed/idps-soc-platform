@@ -55,6 +55,11 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    for name in ("v_agent_health", "v_hybrid_chains", "v_top_src_ips",
-                 "v_alerts_severity", "v_events_5m"):
+    for name in (
+        "v_agent_health",
+        "v_hybrid_chains",
+        "v_top_src_ips",
+        "v_alerts_severity",
+        "v_events_5m",
+    ):
         op.execute(f"DROP VIEW IF EXISTS {name}")

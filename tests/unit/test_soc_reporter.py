@@ -72,8 +72,11 @@ class _CaptureHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802 - API BaseHTTPRequestHandler
         length = int(self.headers.get("Content-Length") or 0)
         self.server.received.append(  # type: ignore[attr-defined]
-            {"path": self.path, "key": self.headers.get("X-API-Key"),
-             "body": json.loads(self.rfile.read(length) or b"[]")}
+            {
+                "path": self.path,
+                "key": self.headers.get("X-API-Key"),
+                "body": json.loads(self.rfile.read(length) or b"[]"),
+            }
         )
         body = json.dumps({"accepted": 2}).encode()
         self.send_response(202)

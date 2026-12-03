@@ -1,7 +1,7 @@
 """Tests unitaires pour IDPS_Core._validate_export_path (P2-3 : anti path traversal)."""
 
-import sys
 import os
+import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
@@ -36,7 +36,7 @@ class TestValidateExportPath:
         """../ doit etre rejete (traversal de chemin)."""
         try:
             self.core._validate_export_path("../etc/passwd")
-            assert False, "Devrait lever ValueError"
+            raise AssertionError("Devrait lever ValueError")
         except ValueError:
             pass
 
@@ -44,7 +44,7 @@ class TestValidateExportPath:
         """Un chemin absolu hors zones autorisees doit etre rejete."""
         try:
             self.core._validate_export_path("/tmp/export.log")
-            assert False, "Devrait lever ValueError"
+            raise AssertionError("Devrait lever ValueError")
         except ValueError:
             pass
 
@@ -52,6 +52,6 @@ class TestValidateExportPath:
         """..\\ sur Windows ou .. sur Linux doit etre rejete."""
         try:
             self.core._validate_export_path("data/../../etc/passwd")
-            assert False, "Devrait lever ValueError"
+            raise AssertionError("Devrait lever ValueError")
         except ValueError:
             pass

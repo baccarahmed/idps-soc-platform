@@ -78,7 +78,9 @@ class RedisStreamQueue:
             if "BUSYGROUP" not in str(exc):
                 raise
 
-    async def read(self, consumer: str, count: int = 100, block_ms: int = 1000) -> list[tuple[str, dict]]:
+    async def read(
+        self, consumer: str, count: int = 100, block_ms: int = 1000
+    ) -> list[tuple[str, dict]]:
         client = self._lazy_client()
         await self.ensure_group()
         result = await client.xreadgroup(
@@ -96,7 +98,9 @@ class RedisStreamQueue:
     async def ack(self, consumer: str, message_ids: list[str]) -> None:
         if not message_ids:
             return
-        await self._lazy_client().xack(self._settings.redis_stream, self._settings.redis_group, *message_ids)
+        await self._lazy_client().xack(
+            self._settings.redis_stream, self._settings.redis_group, *message_ids
+        )
 
     async def claim_pending(
         self,
@@ -150,7 +154,9 @@ class InMemoryQueue:
         self._dlq_entries.append(dict(fields))
         return f"dlq-{self._counter}"
 
-    async def read(self, consumer: str, count: int = 100, block_ms: int = 1000) -> list[tuple[str, dict]]:
+    async def read(
+        self, consumer: str, count: int = 100, block_ms: int = 1000
+    ) -> list[tuple[str, dict]]:
         return []
 
     async def ack(self, consumer: str, message_ids: list[str]) -> None:

@@ -21,7 +21,6 @@ minimum) pour l'observabilite du SOC.
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
 import json
@@ -45,11 +44,16 @@ from sklearn.svm import SVC
 from agent.database import DatabaseManager
 from agent.onnx_converter import (
     convert_model_to_onnx,
+)
+from agent.onnx_converter import (
     is_available as onnx_is_available,
+)
+from agent.onnx_converter import (
     load_session as load_onnx_session,
+)
+from agent.onnx_converter import (
     predict_classification as predict_onnx_classification,
 )
-
 
 # --------------------------------------------------------------------------- helpers HMAC partages
 
@@ -281,9 +285,7 @@ class MLModel:
 
         # --- 1. Chargement ONNX (chemin sur) -------------------------------
         if os.path.exists(onnx_path):
-            reference_hmac = read_reference_hmac(
-                onnx_hmac_file, "ML_MODEL_ONNX_HMAC"
-            )
+            reference_hmac = read_reference_hmac(onnx_hmac_file, "ML_MODEL_ONNX_HMAC")
             # F-13 : une signature absente est refusee au meme titre qu'une
             # signature invalide (plus de chargement a l'aveugle).
             if not verify_file_hmac(onnx_path, reference_hmac):
@@ -453,9 +455,7 @@ class MLModel:
         """Lit l'empreinte de reference depuis l'env ou le fichier .sha256."""
         return read_reference_hmac(hmac_file)
 
-    def _write_reference_hmac(
-        self, hmac_file: str, model_path: str | None = None
-    ) -> None:
+    def _write_reference_hmac(self, hmac_file: str, model_path: str | None = None) -> None:
         """Ecrit l'empreinte du modele apres sauvegarde fiable.
 
         ``model_path`` permet de signer un artefact ONNX ; sans argument,
@@ -463,15 +463,12 @@ class MLModel:
         """
         if model_path is None:
             model_path = (
-                self.MODEL_FILE if hmac_file == self.MODEL_HMAC_FILE
-                else self.BEACON_MODEL_FILE
+                self.MODEL_FILE if hmac_file == self.MODEL_HMAC_FILE else self.BEACON_MODEL_FILE
             )
         write_reference_hmac(hmac_file, model_path)
 
     @staticmethod
-    def _deployment_onnx_path(
-        pkl_path: str, default_pkl: str, default_onnx: str
-    ) -> str:
+    def _deployment_onnx_path(pkl_path: str, default_pkl: str, default_onnx: str) -> str:
         """Resout le .onnx associe a un .pkl (chemins temporaires inclus).
 
         Quand un test remplace ``MODEL_FILE`` par un chemin temporaire, on
@@ -517,9 +514,7 @@ class MLModel:
 
         # --- 1. Chargement ONNX --------------------------------------------
         if os.path.exists(onnx_path):
-            reference_hmac = read_reference_hmac(
-                onnx_hmac_file, "ML_BEACONING_ONNX_HMAC"
-            )
+            reference_hmac = read_reference_hmac(onnx_hmac_file, "ML_BEACONING_ONNX_HMAC")
             if not verify_file_hmac(onnx_path, reference_hmac):
                 log(
                     logging.ERROR,
@@ -653,9 +648,7 @@ class MLModel:
 
     # ------------------------------------------------------------------ generation dataset simule (mode degrade)
 
-    def _generate_simulated_dataset(
-        self, n_samples: int = 1000
-    ) -> pd.DataFrame:
+    def _generate_simulated_dataset(self, n_samples: int = 1000) -> pd.DataFrame:
         """Genere un dataset simule pour l'entrainement (mode degrade)."""
         np.random.seed(42)
 
@@ -678,48 +671,76 @@ class MLModel:
 
         n_attack = n_samples - n_normal
         attack_data = {
-            "packet_rate": np.concatenate([
-                np.random.normal(loc=200, scale=30, size=n_attack // 2),
-                np.random.normal(loc=100, scale=20, size=n_attack - n_attack // 2),
-            ]),
-            "unique_ports": np.concatenate([
-                np.random.randint(low=1, high=5, size=n_attack // 2),
-                np.random.randint(low=20, high=50, size=n_attack - n_attack // 2),
-            ]),
-            "syn_count": np.concatenate([
-                np.random.randint(low=50, high=100, size=n_attack // 2),
-                np.random.randint(low=0, high=10, size=n_attack - n_attack // 2),
-            ]),
-            "udp_count": np.concatenate([
-                np.random.randint(low=0, high=5, size=n_attack // 2),
-                np.random.randint(low=50, high=100, size=n_attack - n_attack // 2),
-            ]),
+            "packet_rate": np.concatenate(
+                [
+                    np.random.normal(loc=200, scale=30, size=n_attack // 2),
+                    np.random.normal(loc=100, scale=20, size=n_attack - n_attack // 2),
+                ]
+            ),
+            "unique_ports": np.concatenate(
+                [
+                    np.random.randint(low=1, high=5, size=n_attack // 2),
+                    np.random.randint(low=20, high=50, size=n_attack - n_attack // 2),
+                ]
+            ),
+            "syn_count": np.concatenate(
+                [
+                    np.random.randint(low=50, high=100, size=n_attack // 2),
+                    np.random.randint(low=0, high=10, size=n_attack - n_attack // 2),
+                ]
+            ),
+            "udp_count": np.concatenate(
+                [
+                    np.random.randint(low=0, high=5, size=n_attack // 2),
+                    np.random.randint(low=50, high=100, size=n_attack - n_attack // 2),
+                ]
+            ),
             "packet_size_avg": np.random.normal(loc=100, scale=30, size=n_attack),
-            "unique_dst_ips": np.concatenate([
-                np.random.randint(low=1, high=2, size=n_attack // 2),
-                np.random.randint(low=5, high=20, size=n_attack - n_attack // 2),
-            ]),
+            "unique_dst_ips": np.concatenate(
+                [
+                    np.random.randint(low=1, high=2, size=n_attack // 2),
+                    np.random.randint(low=5, high=20, size=n_attack - n_attack // 2),
+                ]
+            ),
             # --- Nouvelles features (R2) : trafic attaque, valeurs élevées/volatiles ---
-            "connection_duration": np.concatenate([
-                np.random.normal(loc=5, scale=3, size=n_attack // 2),   # connexions éclairs (scan)
-                np.random.normal(loc=300, scale=100, size=n_attack - n_attack // 2),  # connexions longues (C2/exfil)
-            ]),
-            "tcp_flags_variety": np.concatenate([
-                np.random.randint(low=1, high=3, size=n_attack // 2),
-                np.random.randint(low=5, high=10, size=n_attack - n_attack // 2),
-            ]),
-            "payload_size_avg": np.concatenate([
-                np.random.normal(loc=40, scale=15, size=n_attack // 2),
-                np.random.normal(loc=500, scale=200, size=n_attack - n_attack // 2),
-            ]),
-            "bytes_in_out_ratio": np.concatenate([
-                np.random.normal(loc=0.1, scale=0.1, size=n_attack // 2),  # beaucoup plus de in que out (scan)
-                np.random.normal(loc=5.0, scale=2.0, size=n_attack - n_attack // 2),  # exfil vers l'extérieur
-            ]),
-            "unique_dst_ports_per_conn": np.concatenate([
-                np.random.randint(low=10, high=50, size=n_attack // 2),   # scan de ports
-                np.random.randint(low=1, high=5, size=n_attack - n_attack // 2),
-            ]),
+            "connection_duration": np.concatenate(
+                [
+                    np.random.normal(
+                        loc=5, scale=3, size=n_attack // 2
+                    ),  # connexions éclairs (scan)
+                    np.random.normal(
+                        loc=300, scale=100, size=n_attack - n_attack // 2
+                    ),  # connexions longues (C2/exfil)
+                ]
+            ),
+            "tcp_flags_variety": np.concatenate(
+                [
+                    np.random.randint(low=1, high=3, size=n_attack // 2),
+                    np.random.randint(low=5, high=10, size=n_attack - n_attack // 2),
+                ]
+            ),
+            "payload_size_avg": np.concatenate(
+                [
+                    np.random.normal(loc=40, scale=15, size=n_attack // 2),
+                    np.random.normal(loc=500, scale=200, size=n_attack - n_attack // 2),
+                ]
+            ),
+            "bytes_in_out_ratio": np.concatenate(
+                [
+                    np.random.normal(
+                        loc=0.1, scale=0.1, size=n_attack // 2
+                    ),  # beaucoup plus de in que out (scan)
+                    np.random.normal(
+                        loc=5.0, scale=2.0, size=n_attack - n_attack // 2
+                    ),  # exfil vers l'extérieur
+                ]
+            ),
+            "unique_dst_ports_per_conn": np.concatenate(
+                [
+                    np.random.randint(low=10, high=50, size=n_attack // 2),  # scan de ports
+                    np.random.randint(low=1, high=5, size=n_attack - n_attack // 2),
+                ]
+            ),
             "label": np.ones(n_attack, dtype=int),
         }
 
@@ -797,15 +818,11 @@ class MLModel:
         )
 
         if self.model_type == "RandomForest":
-            self.model = RandomForestClassifier(
-                n_estimators=100, random_state=random_state
-            )
+            self.model = RandomForestClassifier(n_estimators=100, random_state=random_state)
         elif self.model_type == "SVM":
             self.model = SVC(kernel="linear", random_state=random_state)
         else:
-            raise ValueError(
-                "Type de modele non supporte. Utilisez 'RandomForest' ou 'SVM'."
-            )
+            raise ValueError("Type de modele non supporte. Utilisez 'RandomForest' ou 'SVM'.")
 
         self.model.fit(X_train, y_train)
         self.is_trained = True
@@ -857,9 +874,7 @@ class MLModel:
         X = df[self.features]
         y = df[self.target]
 
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=0.2, random_state=42
-        )
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
         log(
             logging.INFO,
@@ -874,9 +889,7 @@ class MLModel:
         elif self.model_type == "SVM":
             self.model = SVC(kernel="linear", random_state=42)
         else:
-            raise ValueError(
-                "Type de modele non supporte. Utilisez 'RandomForest' ou 'SVM'."
-            )
+            raise ValueError("Type de modele non supporte. Utilisez 'RandomForest' ou 'SVM'.")
 
         self.model.fit(X_train, y_train)
         self.is_trained = True
@@ -952,9 +965,7 @@ class MLModel:
         prediction = self.model.predict(data)
         return int(prediction[0])
 
-    def predict_attack_with_confidence(
-        self, features: list[int | float]
-    ) -> tuple[int, float]:
+    def predict_attack_with_confidence(self, features: list[int | float]) -> tuple[int, float]:
         """
         Predit si un ensemble de caracteristiques indique une attaque avec un
         score de confiance (probabilite).
@@ -1092,15 +1103,11 @@ class MLModel:
         )
 
         if self.model_type == "RandomForest":
-            self.beacon_model = RandomForestClassifier(
-                n_estimators=100, random_state=random_state
-            )
+            self.beacon_model = RandomForestClassifier(n_estimators=100, random_state=random_state)
         elif self.model_type == "SVM":
             self.beacon_model = SVC(kernel="linear", random_state=random_state)
         else:
-            raise ValueError(
-                "Type de modele non supporte. Utilisez 'RandomForest' ou 'SVM'."
-            )
+            raise ValueError("Type de modele non supporte. Utilisez 'RandomForest' ou 'SVM'.")
 
         self.beacon_model.fit(X_train, y_train)
         self.beacon_is_trained = True
@@ -1142,9 +1149,7 @@ class MLModel:
         :return: 1 si beaconing, 0 si normal.
         """
         beacon_session = getattr(self, "beacon_onnx_session", None)
-        if not self.beacon_is_trained or (
-            self.beacon_model is None and beacon_session is None
-        ):
+        if not self.beacon_is_trained or (self.beacon_model is None and beacon_session is None):
             log(
                 logging.WARNING,
                 "Modele beaconing non entraine : retour 0 (Normal).",
@@ -1190,7 +1195,6 @@ class MLModel:
         )
         prediction = self.beacon_model.predict(data)
         return int(prediction[0])
-
 
     # ------------------------------------------------------------------ R3 : apprentissage continu (ré-entraînement périodique)
 
@@ -1304,9 +1308,7 @@ class MLModel:
         elif self.model_type == "SVM":
             candidate = SVC(kernel="linear", random_state=42, probability=True)
         else:
-            raise ValueError(
-                "Type de modèle non supporté. Utilisez 'RandomForest' ou 'SVM'."
-            )
+            raise ValueError("Type de modèle non supporté. Utilisez 'RandomForest' ou 'SVM'.")
 
         candidate.fit(X_train, y_train)
         y_pred = candidate.predict(X_test)
@@ -1380,6 +1382,7 @@ class MLModel:
             "test_accuracy": round(test_accuracy, 4),
             "previous_accuracy": round(current_acc, 4),
         }
+
 
 # Exemple d'utilisation (pour les tests)
 if __name__ == "__main__":

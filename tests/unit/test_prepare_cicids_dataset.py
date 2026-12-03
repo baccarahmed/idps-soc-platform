@@ -10,7 +10,6 @@ Vérifient :
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
@@ -25,9 +24,7 @@ def _import_prepare():
     import importlib.util
 
     script_path = (
-        Path(__file__).resolve().parent.parent.parent
-        / "scripts"
-        / "prepare_cicids_dataset.py"
+        Path(__file__).resolve().parent.parent.parent / "scripts" / "prepare_cicids_dataset.py"
     )
     spec = importlib.util.spec_from_file_location("prepare_cicids_dataset", script_path)
     module = importlib.util.module_from_spec(spec)

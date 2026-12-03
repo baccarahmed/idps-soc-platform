@@ -53,7 +53,7 @@ class DatabaseManager:
         with self._get_connection() as conn:
             cursor = conn.cursor()
             # Table pour les logs d'evenements
-            cursor.execute('''
+            cursor.execute("""
                 CREATE TABLE IF NOT EXISTS logs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -63,34 +63,34 @@ class DatabaseManager:
                     decision TEXT,
                     ml_score REAL
                 )
-            ''')
+            """)
 
             # Verifier si la colonne severity existe deja (pour les bases existantes)
             cursor.execute("PRAGMA table_info(logs)")
             columns = [column[1] for column in cursor.fetchall()]
-            if 'severity' not in columns:
+            if "severity" not in columns:
                 cursor.execute("ALTER TABLE logs ADD COLUMN severity TEXT DEFAULT 'Medium'")
             # Migration : ajouter la colonne ml_score sur les bases existantes (R4)
-            if 'ml_score' not in columns:
+            if "ml_score" not in columns:
                 cursor.execute("ALTER TABLE logs ADD COLUMN ml_score REAL")
             # Table pour la blacklist (IPS)
-            cursor.execute('''
+            cursor.execute("""
                 CREATE TABLE IF NOT EXISTS blacklist (
                     ip TEXT PRIMARY KEY,
                     added_at DATETIME DEFAULT CURRENT_TIMESTAMP
                 )
-            ''')
+            """)
             # Table pour les statistiques de trafic (optionnel pour le futur)
-            cursor.execute('''
+            cursor.execute("""
                 CREATE TABLE IF NOT EXISTS traffic_stats (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
                     packet_count INTEGER,
                     avg_packet_size REAL
                 )
-            ''')
+            """)
             # R3 : table d'entraînement continu (features + labels capturés).
-            cursor.execute('''
+            cursor.execute("""
                 CREATE TABLE IF NOT EXISTS ml_training_data (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -99,10 +99,17 @@ class DatabaseManager:
                     label INTEGER,
                     source TEXT
                 )
-            ''')
+            """)
             conn.commit()
 
-    def log_event(self, ip_source: str, attack_type: str, decision: str, severity: str = "Medium", ml_score: float | None = None):
+    def log_event(
+        self,
+        ip_source: str,
+        attack_type: str,
+        decision: str,
+        severity: str = "Medium",
+        ml_score: float | None = None,
+    ):
         """Insère un événement de log dans la base de données.
 
         :param ml_score: Score de confiance ML (R4) optionnel.
@@ -111,7 +118,7 @@ class DatabaseManager:
             cursor = conn.cursor()
             cursor.execute(
                 "INSERT INTO logs (ip_source, attack_type, severity, decision, ml_score) VALUES (?, ?, ?, ?, ?)",
-                (ip_source, attack_type, severity, decision, ml_score)
+                (ip_source, attack_type, severity, decision, ml_score),
             )
             conn.commit()
 
@@ -119,7 +126,10 @@ class DatabaseManager:
         """Récupère les derniers logs (inclut ml_score)."""
         with self._get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute("SELECT timestamp, ip_source, attack_type, severity, decision, ml_score FROM logs ORDER BY timestamp DESC LIMIT ?", (limit,))
+            cursor.execute(
+                "SELECT timestamp, ip_source, attack_type, severity, decision, ml_score FROM logs ORDER BY timestamp DESC LIMIT ?",
+                (limit,),
+            )
             return cursor.fetchall()
 
     def clear_logs(self):

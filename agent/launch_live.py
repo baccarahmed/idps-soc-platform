@@ -18,11 +18,10 @@ Variables d'environnement importantes :
 
 from __future__ import annotations
 
+import logging
 import os
 import signal
 import sys
-import time
-import logging
 
 logging.basicConfig(
     level=logging.INFO,
@@ -35,8 +34,7 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from agent.main import IDPS_Core, PACKET_QUEUE, GUI_QUEUE  # noqa: E402
-from agent.sniffing import PacketSniffer  # noqa: E402
+from agent.main import GUI_QUEUE, IDPS_Core  # noqa: E402
 from agent.soc_reporter import (  # noqa: E402
     SocReporter,
     parse_log_detection,
@@ -48,9 +46,7 @@ class IDPSLiveAgent:
     """Agent IDPS en mode capture réelle, sans interface graphique."""
 
     def __init__(self, interface: str | None = None):
-        self.interface = interface or os.environ.get(
-            "CAPTURE_INTERFACE", "eth0"
-        )
+        self.interface = interface or os.environ.get("CAPTURE_INTERFACE", "eth0")
         self.agent_id = os.environ.get("AGENT_ID", "agent-live-1")
         self.soc_url = os.environ.get("SOC_URL", "http://localhost:8001")
         self.api_key = os.environ.get("AGENT_API_KEY", "")
@@ -62,10 +58,10 @@ class IDPSLiveAgent:
         # Initialisation du noyau IDPS (charge/entraîne les modèles ML si nécessaire)
         logger.info("Initialisation du cœur IDPS...")
         self.core = IDPS_Core()
-        logger.info("Cœur IDPS initialisé. Modèle ML entraîné: %s",
-                    self.core.ml_model.is_trained)
-        logger.info("Modèle ensemble entraîné: %s",
-                    self.core.detection_engine.ml_ensemble.is_trained)
+        logger.info("Cœur IDPS initialisé. Modèle ML entraîné: %s", self.core.ml_model.is_trained)
+        logger.info(
+            "Modèle ensemble entraîné: %s", self.core.detection_engine.ml_ensemble.is_trained
+        )
 
         # Configuration du reporter SOC
         if self.api_key:
@@ -76,12 +72,10 @@ class IDPSLiveAgent:
                 timeout=5.0,
                 max_retries=3,
             )
-            logger.info("SocReporter configuré : %s (agent=%s)",
-                        self.soc_url, self.agent_id)
+            logger.info("SocReporter configuré : %s (agent=%s)", self.soc_url, self.agent_id)
         else:
             logger.warning(
-                "AGENT_API_KEY non définie : les alertes ne seront pas "
-                "remontées vers le SOC."
+                "AGENT_API_KEY non définie : les alertes ne seront pas " "remontées vers le SOC."
             )
 
     def _handle_detection(self, data: dict, log_message: str, decision: str):
@@ -124,7 +118,7 @@ class IDPSLiveAgent:
         # Vérification des privilèges pour la capture
         is_root = False
         if hasattr(os, "geteuid"):
-            is_root = (os.geteuid() == 0)
+            is_root = os.geteuid() == 0
         if not is_root:
             logger.warning(
                 "PRIVILÈGES INSUFFISANTS : la capture de paquets bruts "

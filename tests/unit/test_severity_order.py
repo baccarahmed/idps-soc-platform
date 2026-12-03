@@ -10,13 +10,14 @@ from __future__ import annotations
 
 from soc_platform.db.models import SeverityLevel
 
-
 SEVERITY_RANK = {"Info": 0, "Low": 1, "Medium": 2, "High": 3, "Critical": 4}
 
 
 def test_enum_est_ordonne_du_moins_au_plus_grave() -> None:
     assert [level.value for level in SeverityLevel] == list(SEVERITY_RANK)
-    assert list(SeverityLevel) == sorted(SeverityLevel, key=lambda level: SEVERITY_RANK[level.value])
+    assert list(SeverityLevel) == sorted(
+        SeverityLevel, key=lambda level: SEVERITY_RANK[level.value]
+    )
 
 
 def test_le_rang_le_plus_eleve_est_critical() -> None:
@@ -27,9 +28,7 @@ def test_le_rang_le_plus_eleve_est_critical() -> None:
     echantillon = [SeverityLevel.LOW, SeverityLevel.CRITICAL, SeverityLevel.MEDIUM]
     maximum = max(echantillon, key=lambda level: SEVERITY_RANK[level.value])
     assert maximum == SeverityLevel.CRITICAL
-    assert SEVERITY_RANK[maximum.value] == max(
-        SEVERITY_RANK[level.value] for level in echantillon
-    )
+    assert SEVERITY_RANK[maximum.value] == max(SEVERITY_RANK[level.value] for level in echantillon)
 
 
 def test_toutes_les_severites_sont_des_valeurs_connues() -> None:

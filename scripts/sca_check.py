@@ -204,7 +204,11 @@ def _check_permissions(root: str, absolute: str, check_id: str, title: str) -> d
         mode = stat.S_IMODE(os.stat(path).st_mode)
     except OSError:
         return _finding(
-            check_id, title, "skipped", "High", f"{absolute} illisible",
+            check_id,
+            title,
+            "skipped",
+            "High",
+            f"{absolute} illisible",
             f"Restreindre les permissions de {absolute}.",
         )
     if mode & (stat.S_IWGRP | stat.S_IWOTH):
@@ -233,7 +237,9 @@ def run_checks(root: str = "") -> list[dict[str, Any]]:
         _check_ssh_password_auth(root),
         _check_uid_zero_extra(root),
         _check_shadow_empty_password(root),
-        _check_permissions(root, "/etc/sudoers", "SUDOERS-WORLD-WRITABLE", "Permissions de sudoers"),
+        _check_permissions(
+            root, "/etc/sudoers", "SUDOERS-WORLD-WRITABLE", "Permissions de sudoers"
+        ),
         _check_permissions(root, "/etc/passwd", "PASSWD-WORLD-WRITABLE", "Permissions de passwd"),
     ]
 
@@ -275,7 +281,9 @@ def to_markdown(findings: list[dict[str, Any]]) -> str:
     if failed:
         lines.extend(["", "## Recommandations prioritaires", ""])
         for item in sorted(failed, key=lambda entry: entry["severity"] != "Critical"):
-            lines.append(f"- **{item['check_id']}** ({item['severity']}) : {item['recommendation']}")
+            lines.append(
+                f"- **{item['check_id']}** ({item['severity']}) : {item['recommendation']}"
+            )
     return "\n".join(lines) + "\n"
 
 

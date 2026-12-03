@@ -1,12 +1,12 @@
 """Tests unitaires pour le filtre BPF de PacketSniffer (P2-7 : pas de promisc, filtre restrictif)."""
 
 import sys
-from unittest.mock import MagicMock, patch
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from agent.sniffing import PacketSniffer, _BPF_FILTER
+from agent.sniffing import _BPF_FILTER, PacketSniffer
 
 
 class TestSniffingBPF:

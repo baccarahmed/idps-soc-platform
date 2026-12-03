@@ -148,7 +148,9 @@ def check_hids(base_url: str, api_key: str | None, hours: int, strict_data: bool
             f"aucun événement HIDS sur {hours} h",
         )
     return _check(
-        "hids", "Agrégat HIDS disponible", "pass",
+        "hids",
+        "Agrégat HIDS disponible",
+        "pass",
         f"{total} événements · {seen} catégories renseignées",
     )
 
@@ -186,9 +188,7 @@ def check_suricata(
     rule = REPO_ROOT / "soc_platform" / "config" / "rules" / "suricata_alert.yaml"
     playbook = REPO_ROOT / "soc_platform" / "config" / "playbooks" / "triage_suricata_alert.yaml"
     compose = REPO_ROOT / "docker-compose.suricata.yml"
-    missing = [
-        path.name for path in (adapter, rule, playbook, compose) if not path.is_file()
-    ]
+    missing = [path.name for path in (adapter, rule, playbook, compose) if not path.is_file()]
     if missing:
         return _check(
             "suricata",
@@ -197,9 +197,7 @@ def check_suricata(
             f"fichiers manquants : {', '.join(missing)}",
         )
     # Contrôle optionnel des données.
-    status, payload = api_get(
-        base_url, "/events?event_type=suricata_alert&limit=5", api_key
-    )
+    status, payload = api_get(base_url, "/events?event_type=suricata_alert&limit=5", api_key)
     if status != 200:
         return _check(
             "suricata",
@@ -295,13 +293,15 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"| {check['label']} | {icons.get(check['status'], check['status'])} | "
             f"{check['detail']} |"
         )
-    lines.extend([
-        "",
-        "> Un statut ⚠️ indique une donnée absente mais non bloquante. "
-        "Relancer le scénario de laboratoire (`--phase all`) puis "
-        "`--strict-data` pour exiger la présence des détections.",
-        "",
-    ])
+    lines.extend(
+        [
+            "",
+            "> Un statut ⚠️ indique une donnée absente mais non bloquante. "
+            "Relancer le scénario de laboratoire (`--phase all`) puis "
+            "`--strict-data` pour exiger la présence des détections.",
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -321,7 +321,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--hours", type=int, default=24, help="fenêtre d'analyse (1..720)")
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT), help="rapport JSON")
-    parser.add_argument("--markdown", default=None, help="rapport Markdown (défaut : à côté du JSON)")
+    parser.add_argument(
+        "--markdown", default=None, help="rapport Markdown (défaut : à côté du JSON)"
+    )
     parser.add_argument(
         "--strict-data",
         action="store_true",
@@ -340,9 +342,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = build_parser().parse_args()
     hours = min(max(args.hours, 1), 720)
-    report = run_checks(
-        args.soc_url, args.api_key or None, hours, strict_data=args.strict_data
-    )
+    report = run_checks(args.soc_url, args.api_key or None, hours, strict_data=args.strict_data)
 
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)

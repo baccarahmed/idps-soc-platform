@@ -64,9 +64,7 @@ def test_validate_blacklist_path_accepts_data_dir(tmp_path) -> None:
 def test_validate_blacklist_path_accepts_project_root() -> None:
     """M4 : le répertoire racine du projet est autorisé."""
     ps = PreventionSystem.__new__(PreventionSystem)
-    project_root = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..", "..")
-    )
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     result = ps._validate_blacklist_path(os.path.join(project_root, "blacklist.txt"))
     assert os.path.isabs(result)
     assert result == os.path.realpath(project_root + os.sep + "blacklist.txt")

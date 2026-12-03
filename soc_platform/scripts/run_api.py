@@ -26,20 +26,20 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from soc_platform.api import server as api_server
 from soc_platform.collector.queue import RedisStreamQueue
+from soc_platform.config.loader import load_playbooks, load_rules
 from soc_platform.config.logging import configure_logging
 from soc_platform.config.settings import Settings, get_settings
 from soc_platform.correlation.engine import CorrelationEngine, FiredAlert
 from soc_platform.correlation.pipeline import Pipeline
 from soc_platform.correlation.state import RedisStateBackend
-from soc_platform.config.loader import load_playbooks, load_rules
 from soc_platform.db.models import AttackPhase, IncidentStatus
 from soc_platform.db.store import AsyncEventStore
 from soc_platform.enrichment.manager import EnrichmentManager
 from soc_platform.incident.manager import IncidentService
+from soc_platform.security.webhook import WebhookValidationError, validate_webhook_url
 from soc_platform.soar.actions import BlockManager
 from soc_platform.soar.agent_client import resolve_agent_clients
 from soc_platform.soar.runner import SoarRunner
-from soc_platform.security.webhook import WebhookValidationError, validate_webhook_url
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +111,9 @@ def _notify_effector(settings: Settings | None = None):
         channel = str(params.get("channel", "dashboard"))
         message = str(params.get("message", alert.message))
         logger.warning("[SOAR] %s : %s (canal=%s)", alert.rule_id, message, channel)
-        webhook_url = params.get("webhook_url") or (getattr(settings, "soc_alert_webhook_url", "") if settings else "")
+        webhook_url = params.get("webhook_url") or (
+            getattr(settings, "soc_alert_webhook_url", "") if settings else ""
+        )
         sent_webhook = False
         if webhook_url and channel in {"webhook", "dashboard"}:
             try:
@@ -267,9 +269,7 @@ def build_app(settings: Settings | None = None):
             agent_id="soc-dashboard",
         )
         # SECURITE (P3-2) : blocage manuel depuis le dashboard = approbation humaine explicite.
-        return await block_manager.block(
-            fake_alert, ttl_seconds, reason, human_approved=True
-        )
+        return await block_manager.block(fake_alert, ttl_seconds, reason, human_approved=True)
 
     app = api_server.create_app(
         settings=settings,

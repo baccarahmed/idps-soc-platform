@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from soc_platform.config.loader import load_rules
-from soc_platform.correlation.engine import CorrelationEngine, TECHNIQUE_PHASE
+from soc_platform.correlation.engine import TECHNIQUE_PHASE, CorrelationEngine
 from soc_platform.correlation.pipeline import Pipeline
 from soc_platform.db.models import AttackPhase
 

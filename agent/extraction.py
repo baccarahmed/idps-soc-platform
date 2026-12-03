@@ -31,7 +31,6 @@ from scapy.all import ARP, DNS, IP, TCP, UDP, IPv6, Packet, Raw
 # Re-export : le garde-fou vit dans un module sans Scapy pour rester importable
 # par l'image ``soc`` (voir ``agent/netguard.py``). L'API publique ne change
 # pas : ``from agent.extraction import is_blockable_ip`` continue de marcher.
-from agent.netguard import is_blockable_ip
 
 # Protocoles de transport identifies comme ICMP (v4) ou ICMPv6 (6/58)
 _ICMP_PROTOS = (1, 58)
@@ -69,11 +68,10 @@ def _parse_http_request(payload: bytes) -> dict[str, str] | None:
             break
         name, separator, value = line.partition(b":")
         if separator and name.strip().lower() == b"user-agent":
-            fields["http_user_agent"] = value.strip()[:512].decode(
-                "latin-1", errors="replace"
-            )
+            fields["http_user_agent"] = value.strip()[:512].decode("latin-1", errors="replace")
             break
     return fields
+
 
 # F-16 : Scapy expose parfois le qtype sous forme numerique ("16") et parfois
 # deja sous forme symbolique ("TXT"). On normalise vers des noms stables.

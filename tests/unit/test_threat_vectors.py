@@ -31,7 +31,9 @@ def test_dns_tunneling_cases_aggregate_to_same_vector():
 
 
 def test_unknown_attack_type_stays_unknown_without_invention():
-    assert normalize_attack_type("Menace inconnue", CATALOG.attack_type_aliases) == "menace_inconnue"
+    assert (
+        normalize_attack_type("Menace inconnue", CATALOG.attack_type_aliases) == "menace_inconnue"
+    )
     assert normalize_attack_type(None, CATALOG.attack_type_aliases) is None
 
 
@@ -101,9 +103,7 @@ def test_aggregate_keeps_apt_three_techniques_and_maps_tactics():
 
 
 def test_aggregate_groups_unknown_types_without_inventing_a_family():
-    result = aggregate_vectors(
-        [_row("type_inconnu", 3), _row("Autre Menace", 2)], CATALOG
-    )
+    result = aggregate_vectors([_row("type_inconnu", 3), _row("Autre Menace", 2)], CATALOG)
     unknown = next(vector for vector in result if vector["id"] == "unknown")
     assert unknown["label"] == "Non catalogué"
     assert unknown["tactic"] == UNKNOWN_TACTIC

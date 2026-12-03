@@ -1,16 +1,15 @@
 """Tests P0 - conformité BF03/BF04 (graphe transitions, seuil incident)."""
+
 from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
 
-from soc_platform.config.models import Playbook, PlaybookStep, Rule, RuleMatch
+from soc_platform.config.models import Rule, RuleMatch
 from soc_platform.correlation.engine import CorrelationEngine, FiredAlert
 from soc_platform.correlation.pipeline import Pipeline, severity_meets_threshold
 from soc_platform.db.models import AttackPhase, IncidentStatus
 from soc_platform.incident.manager import (
-    ALLOWED_TRANSITIONS,
-    InvalidTransitionError,
     is_transition_allowed,
 )
 
@@ -88,7 +87,7 @@ def test_transition_graph_allows_nominal_path_and_false_positive():
         IncidentStatus.RESOLVED,
         IncidentStatus.CLOSED,
     ]
-    for a, b in zip(nominal, nominal[1:]):
+    for a, b in zip(nominal, nominal[1:], strict=False):
         assert is_transition_allowed(a, b)
     for status in IncidentStatus:
         if status != IncidentStatus.FALSE_POSITIVE:
@@ -103,14 +102,51 @@ def test_pipeline_creates_incident_only_for_high_or_critical():
     incidents = _FakeIncidents()
     soar = _FakeSoar()
     # Codes courts connus pour survivre a normalize_event_type dans le pipeline.
-    rule_high = Rule(id="r_high", name="high", severity="High", type="frequency", window_seconds=60, threshold=1, group_by=["src_ip"], match=[RuleMatch(field="event_type", op="eq", value="syn_flood")], playbook="pb")
-    rule_med = Rule(id="r_med", name="med", severity="Medium", type="frequency", window_seconds=60, threshold=1, group_by=["src_ip"], match=[RuleMatch(field="event_type", op="eq", value="port_scan")], playbook="pb")
+    rule_high = Rule(
+        id="r_high",
+        name="high",
+        severity="High",
+        type="frequency",
+        window_seconds=60,
+        threshold=1,
+        group_by=["src_ip"],
+        match=[RuleMatch(field="event_type", op="eq", value="syn_flood")],
+        playbook="pb",
+    )
+    rule_med = Rule(
+        id="r_med",
+        name="med",
+        severity="Medium",
+        type="frequency",
+        window_seconds=60,
+        threshold=1,
+        group_by=["src_ip"],
+        match=[RuleMatch(field="event_type", op="eq", value="port_scan")],
+        playbook="pb",
+    )
     engine = CorrelationEngine([rule_high, rule_med])
-    pipeline = Pipeline(engine=engine, persist=store.insert_many, incident_sink=incidents, soar=soar, alert_persist=store.insert_alert, min_incident_severity="High")
+    pipeline = Pipeline(
+        engine=engine,
+        persist=store.insert_many,
+        incident_sink=incidents,
+        soar=soar,
+        alert_persist=store.insert_alert,
+        min_incident_severity="High",
+    )
 
     events = [
-        {"timestamp": "2032-01-01T00:00:00Z", "event_type": "syn_flood", "source_ip": "1.2.3.4", "agent_id": "a1"},
-        {"timestamp": "2032-01-01T00:00:01Z", "event_type": "port_scan", "source_ip": "1.2.3.5", "agent_id": "a1"},
+        {
+            "timestamp": "2032-01-01T00:00:00Z",
+            "event_type": "syn_flood",
+            "source_ip": "1.2.3.4",
+            "agent_id": "a1",
+        },
+        {
+            "timestamp": "2032-01-01T00:00:01Z",
+            "event_type": "port_scan",
+            "source_ip": "1.2.3.5",
+            "agent_id": "a1",
+        },
     ]
     inserted = asyncio.run(pipeline.run(events))
     assert inserted == 2
@@ -124,8 +160,34 @@ def test_pipeline_creates_incident_only_for_high_or_critical():
 def test_pipeline_threshold_configurable():
     store = _FakeStore()
     incidents = _FakeIncidents()
-    rule_med = Rule(id="r_med", name="med", severity="Medium", type="frequency", window_seconds=60, threshold=1, group_by=["src_ip"], match=[RuleMatch(field="event_type", op="eq", value="port_scan")])
+    rule_med = Rule(
+        id="r_med",
+        name="med",
+        severity="Medium",
+        type="frequency",
+        window_seconds=60,
+        threshold=1,
+        group_by=["src_ip"],
+        match=[RuleMatch(field="event_type", op="eq", value="port_scan")],
+    )
     engine = CorrelationEngine([rule_med])
-    pipeline = Pipeline(engine=engine, persist=store.insert_many, incident_sink=incidents, alert_persist=store.insert_alert, min_incident_severity="Medium")
-    asyncio.run(pipeline.run([{"timestamp": "2032-01-01T00:00:00Z", "event_type": "port_scan", "source_ip": "1.2.3.5", "agent_id": "a1"}]))
+    pipeline = Pipeline(
+        engine=engine,
+        persist=store.insert_many,
+        incident_sink=incidents,
+        alert_persist=store.insert_alert,
+        min_incident_severity="Medium",
+    )
+    asyncio.run(
+        pipeline.run(
+            [
+                {
+                    "timestamp": "2032-01-01T00:00:00Z",
+                    "event_type": "port_scan",
+                    "source_ip": "1.2.3.5",
+                    "agent_id": "a1",
+                }
+            ]
+        )
+    )
     assert len(incidents.opened) == 1

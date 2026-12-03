@@ -87,9 +87,7 @@ def test_beaconing_regular_intervals_fires() -> None:
     """Connexions periodiques (intervalle constant) declenchent une alerte."""
     engine = _make_engine()
     # 6 connexions toutes les 30 secondes => intervalle regulier, CV ≈ 0.
-    events = [
-        _conn_event(i, offset_seconds=i * 30.0) for i in range(6)
-    ]
+    events = [_conn_event(i, offset_seconds=i * 30.0) for i in range(6)]
     fired = _fired(engine, events)
     beacon = [f for f in fired if f[0].startswith("Balisage C2")]
     assert len(beacon) >= 1
@@ -102,9 +100,7 @@ def test_beaconing_irregular_intervals_no_fire() -> None:
     engine = _make_engine()
     # Intervalles varies : 10s, 100s, 10s, 300s, 10s => CV eleve.
     offsets = [0.0, 10.0, 110.0, 120.0, 420.0, 430.0]
-    events = [
-        _conn_event(i, offset_seconds=o) for i, o in enumerate(offsets)
-    ]
+    events = [_conn_event(i, offset_seconds=o) for i, o in enumerate(offsets)]
     fired = _fired(engine, events)
     beacon = [f for f in fired if f[0].startswith("Balisage C2")]
     assert beacon == []
@@ -113,9 +109,7 @@ def test_beaconing_irregular_intervals_no_fire() -> None:
 def test_beaconing_too_few_connections_no_fire() -> None:
     """Moins de BEACON_MIN_CONNECTIONS connexions ne declenchent rien."""
     engine = _make_engine()
-    events = [
-        _conn_event(i, offset_seconds=i * 30.0) for i in range(4)
-    ]
+    events = [_conn_event(i, offset_seconds=i * 30.0) for i in range(4)]
     fired = _fired(engine, events)
     beacon = [f for f in fired if f[0].startswith("Balisage C2")]
     assert beacon == []
@@ -125,9 +119,7 @@ def test_beaconing_interval_outside_range_ignored() -> None:
     """Intervalles trop courts (< 5s) ou trop longs (> 3600s) sont ignores."""
     engine = _make_engine()
     # 6 connexions toutes les 2 secondes => intervalle < BEACON_MIN_INTERVAL.
-    events = [
-        _conn_event(i, offset_seconds=i * 2.0) for i in range(6)
-    ]
+    events = [_conn_event(i, offset_seconds=i * 2.0) for i in range(6)]
     fired = _fired(engine, events)
     beacon = [f for f in fired if f[0].startswith("Balisage C2")]
     assert beacon == []
@@ -140,14 +132,20 @@ def test_beaconing_per_destination() -> None:
     # Destination A : balisage regulier (6 connexions, 30s)
     for i in range(6):
         events.append(
-            _conn_event(i, src_ip="10.0.0.5", dst_ip="203.0.113.99",
-                        dst_port=4444, offset_seconds=i * 30.0)
+            _conn_event(
+                i, src_ip="10.0.0.5", dst_ip="203.0.113.99", dst_port=4444, offset_seconds=i * 30.0
+            )
         )
     # Destination B : seulement 2 connexions (pas assez)
     for i in range(2):
         events.append(
-            _conn_event(i + 10, src_ip="10.0.0.5", dst_ip="203.0.113.88",
-                        dst_port=8080, offset_seconds=i * 30.0)
+            _conn_event(
+                i + 10,
+                src_ip="10.0.0.5",
+                dst_ip="203.0.113.88",
+                dst_port=8080,
+                offset_seconds=i * 30.0,
+            )
         )
     fired = _fired(engine, events)
     beacon = [f for f in fired if f[0].startswith("Balisage C2")]

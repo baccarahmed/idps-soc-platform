@@ -16,7 +16,12 @@ from soc_platform.correlation.engine import CorrelationEngine, _group_key
 from soc_platform.correlation.state import MemoryStateBackend
 from soc_platform.db.models import AttackPhase
 
-RULES_DIR = __import__("pathlib").Path(__file__).resolve().parent.parent.parent / "soc_platform" / "config" / "rules"
+RULES_DIR = (
+    __import__("pathlib").Path(__file__).resolve().parent.parent.parent
+    / "soc_platform"
+    / "config"
+    / "rules"
+)
 
 T0 = datetime(2032, 1, 1, 0, 0, tzinfo=UTC)
 
@@ -73,17 +78,13 @@ def test_no_fire_below_threshold():
 def test_events_outside_window_do_not_accumulate():
     engine = _engine()
     # 9 échecs espacés de 61 s : jamais 10 dans la fenêtre de 60 s.
-    fired = asyncio.run(
-        _fired(engine, [_failure(i, offset_seconds=i * 61) for i in range(25)])
-    )
+    fired = asyncio.run(_fired(engine, [_failure(i, offset_seconds=i * 61) for i in range(25)]))
     assert fired == []
 
 
 def test_single_fire_per_burst():
     engine = _engine()
-    fired = asyncio.run(
-        _fired(engine, [_failure(i, offset_seconds=i * 1) for i in range(16)])
-    )
+    fired = asyncio.run(_fired(engine, [_failure(i, offset_seconds=i * 1) for i in range(16)]))
     assert len(fired) == 1
 
 
@@ -235,11 +236,19 @@ def test_sequence_per_source_grouping():
     engine = _sequence_engine()
     fired = []
     # Source A : sequence complète
-    fired += asyncio.run(engine.process(_apt_event("port_scan", source="198.51.100.66", offset_seconds=0)))
-    fired += asyncio.run(engine.process(_apt_event("syn_flood", source="198.51.100.66", offset_seconds=60)))
-    fired += asyncio.run(engine.process(_apt_event("arp_spoofing", source="198.51.100.66", offset_seconds=120)))
+    fired += asyncio.run(
+        engine.process(_apt_event("port_scan", source="198.51.100.66", offset_seconds=0))
+    )
+    fired += asyncio.run(
+        engine.process(_apt_event("syn_flood", source="198.51.100.66", offset_seconds=60))
+    )
+    fired += asyncio.run(
+        engine.process(_apt_event("arp_spoofing", source="198.51.100.66", offset_seconds=120))
+    )
     # Source B : seulement étape 1, pas d'alerte
-    fired += asyncio.run(engine.process(_apt_event("port_scan", source="198.51.100.77", offset_seconds=0)))
+    fired += asyncio.run(
+        engine.process(_apt_event("port_scan", source="198.51.100.77", offset_seconds=0))
+    )
     alerts = [a for a in fired if a.rule_id == "apt_data_exfil"]
     assert len(alerts) == 1
     assert alerts[0].source_ip == "198.51.100.66"
@@ -302,12 +311,23 @@ def test_numeric_gte_does_not_trigger_below_threshold():
 
 
 def test_numeric_gt_lt_lte():
-    assert len(asyncio.run(CorrelationEngine([_numeric_rule("gt", 0.8)]).process(_ml_event(0.81)))) == 1
+    assert (
+        len(asyncio.run(CorrelationEngine([_numeric_rule("gt", 0.8)]).process(_ml_event(0.81))))
+        == 1
+    )
     assert asyncio.run(CorrelationEngine([_numeric_rule("gt", 0.8)]).process(_ml_event(0.8))) == []
-    assert len(asyncio.run(CorrelationEngine([_numeric_rule("lt", 0.5)]).process(_ml_event(0.49)))) == 1
+    assert (
+        len(asyncio.run(CorrelationEngine([_numeric_rule("lt", 0.5)]).process(_ml_event(0.49))))
+        == 1
+    )
     assert asyncio.run(CorrelationEngine([_numeric_rule("lt", 0.5)]).process(_ml_event(0.5))) == []
-    assert len(asyncio.run(CorrelationEngine([_numeric_rule("lte", 0.5)]).process(_ml_event(0.5)))) == 1
-    assert asyncio.run(CorrelationEngine([_numeric_rule("lte", 0.5)]).process(_ml_event(0.51))) == []
+    assert (
+        len(asyncio.run(CorrelationEngine([_numeric_rule("lte", 0.5)]).process(_ml_event(0.5))))
+        == 1
+    )
+    assert (
+        asyncio.run(CorrelationEngine([_numeric_rule("lte", 0.5)]).process(_ml_event(0.51))) == []
+    )
 
 
 def test_numeric_comparison_handles_string_numbers_and_none():

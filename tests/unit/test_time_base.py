@@ -137,6 +137,7 @@ def _packet(ts, src, **over):
 
 # --- SYN flood : fenêtre de 5 s -----------------------------------------------
 
+
 def test_syn_flood_triggers_with_spread_timestamps(engine):
     """Un SYN isolé ne déclenche rien, un flux soutenu le déclenche.
 
@@ -152,9 +153,7 @@ def test_syn_flood_triggers_with_spread_timestamps(engine):
 
     fired = False
     for i in range(150):
-        atk, atype, sev = engine._check_syn_flood(
-            _syn(t0 + i * 0.01, "203.0.113.67", 40000 + i)
-        )
+        atk, atype, sev = engine._check_syn_flood(_syn(t0 + i * 0.01, "203.0.113.67", 40000 + i))
         if atk and "SYN Flood" in atype:
             fired = True
             break
@@ -177,8 +176,9 @@ def test_syn_flood_window_drops_old_entries(engine):
     engine._check_syn_flood(_syn(later, "203.0.113.77", 40500))
 
     hist = engine.syn_counts.get("203.0.113.77", [])
-    assert hist == [later], \
-        "après un saut de 100 s, seul le SYN courant doit rester dans la fenêtre"
+    assert hist == [
+        later
+    ], "après un saut de 100 s, seul le SYN courant doit rester dans la fenêtre"
 
 
 def test_syn_flood_needs_more_than_twenty_pps(engine):
@@ -207,17 +207,18 @@ def test_syn_flood_needs_more_than_twenty_pps(engine):
 
 # --- Port scan : fenêtre de 10 s ----------------------------------------------
 
+
 def test_port_scan_counts_unique_ports(engine):
     t0 = 1_700_000_000.0
     for port in range(20, 40):
-        _analyze(engine, _syn(t0 + port * 0.01, "198.51.100.7",
-                              port, dst_port=port))
+        _analyze(engine, _syn(t0 + port * 0.01, "198.51.100.7", port, dst_port=port))
 
     entry = engine.port_scan_history.get("198.51.100.7", {})
     assert len(entry.get("ports", [])) == 20
 
 
 # --- Rejeu accéléré : le piège principal --------------------------------------
+
 
 def test_rule_detection_is_not_swallowed_by_the_blocklist_branch(engine):
     """Régression : les règles IDS doivent s'exécuter pour une IP non bloquée.
@@ -264,7 +265,7 @@ def test_replay_of_a_long_capture_still_triggers(engine):
     fired_at = None
 
     for i in range(600):
-        ts = t0 + i * 0.01                      # 6 s de trafic à 100 pps
+        ts = t0 + i * 0.01  # 6 s de trafic à 100 pps
         atk, atype, sev = engine._check_syn_flood(_syn(ts, "203.0.113.10", 40000 + i))
         if atk and "SYN Flood" in atype:
             fired_at = i
@@ -286,17 +287,15 @@ def test_replay_of_a_long_capture_still_triggers(engine):
 def test_sustained_stream_stays_detected_across_windows(engine):
     """Un flux continu reste détecté même après plusieurs purges de fenêtre.
 
-    À 100 pps avec une fenêtre de 5 s, chaque itération repousse les paquets
-   _sortis de la fenêtre. Si le nettoyage était cassé (par exemple en purgeant
-    tout au-delà du seuil), la détection s'éteindrait après la première fenêtre.
+     À 100 pps avec une fenêtre de 5 s, chaque itération repousse les paquets
+    _sortis de la fenêtre. Si le nettoyage était cassé (par exemple en purgeant
+     tout au-delà du seuil), la détection s'éteindrait après la première fenêtre.
     """
     t0 = 1_700_000_000.0
     detections = 0
 
-    for i in range(1500):                       # 15 s de trafic
-        atk, _, _ = engine._check_syn_flood(
-            _syn(t0 + i * 0.01, "203.0.113.12", 40000 + i)
-        )
+    for i in range(1500):  # 15 s de trafic
+        atk, _, _ = engine._check_syn_flood(_syn(t0 + i * 0.01, "203.0.113.12", 40000 + i))
         detections += int(atk)
 
     assert detections > 1000, (
@@ -317,8 +316,7 @@ def test_cooldown_uses_packet_time(engine):
     assert engine._should_alert("203.0.113.5", "SYN Flood", t0) is True
     assert engine._should_alert("203.0.113.5", "SYN Flood", t0 + 10) is False
     # Une fois le cooldown écoulé en temps de trafic, l'alerte repart.
-    assert engine._should_alert("203.0.113.5", "SYN Flood",
-                                t0 + ALERT_COOLDOWN + 1) is True
+    assert engine._should_alert("203.0.113.5", "SYN Flood", t0 + ALERT_COOLDOWN + 1) is True
 
 
 def test_cooldown_per_attack_type(engine):
@@ -402,8 +400,9 @@ def test_analyze_packet_ignores_loopback(engine):
 
     Garde-fou d'auto-blocage : sans ce test, un agent se bloque lui-même.
     """
-    result = _analyze(engine, _packet(1_700_000_123.5, "127.0.0.1",
-                                      src_port=1, dst_port=80, tcp_flags="S"))
+    result = _analyze(
+        engine, _packet(1_700_000_123.5, "127.0.0.1", src_port=1, dst_port=80, tcp_flags="S")
+    )
     assert result[0] == "Normal"
     assert engine.recent_alerts == {}
 
@@ -415,8 +414,9 @@ def test_analyze_packet_reports_previously_blocked_ip(engine):
     chemin-hit de la blacklist qui évite de rejouer les compteurs.
     """
     engine.prevention.block_ip("203.0.113.30", "test")
-    result = _analyze(engine, _packet(1_700_000_000.0, "203.0.113.30",
-                                      src_port=1, dst_port=80, tcp_flags="S"))
+    result = _analyze(
+        engine, _packet(1_700_000_000.0, "203.0.113.30", src_port=1, dst_port=80, tcp_flags="S")
+    )
     assert result[0] == "BLOCKED"
 
 
@@ -429,16 +429,16 @@ def test_analyze_packet_returns_no_attack_on_benign_traffic(engine):
     """
     t0 = 1_700_000_000.0
     for i in range(50):
-        _analyze(engine, _packet(t0 + i * 0.5, "203.0.113.20",
-                                 src_port=40000 + i, dst_port=443,
-                                 tcp_flags="A"))
+        _analyze(
+            engine,
+            _packet(t0 + i * 0.5, "203.0.113.20", src_port=40000 + i, dst_port=443, tcp_flags="A"),
+        )
 
     assert engine.recent_alerts == {}, "aucune alerte sur trafic bénin"
 
 
 def test_analyze_packet_returns_normal_on_quiet_traffic(engine):
     t0 = 1_700_000_000.0
-    r = _analyze(engine, _packet(t0, "203.0.113.21", src_port=1,
-                                 dst_port=443, tcp_flags="A"))
+    r = _analyze(engine, _packet(t0, "203.0.113.21", src_port=1, dst_port=443, tcp_flags="A"))
     assert r[0] == "Normal Traffic"
     assert r[1] == "monitor"

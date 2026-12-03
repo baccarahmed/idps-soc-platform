@@ -14,9 +14,6 @@ import stat
 import subprocess
 from pathlib import Path
 
-import pytest
-
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "backup_db.sh"
 RESTORE = REPO_ROOT / "scripts" / "restore_db.sh"

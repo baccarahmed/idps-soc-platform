@@ -6,12 +6,7 @@ from pathlib import Path
 
 import yaml
 
-CATALOG = (
-    Path(__file__).resolve().parents[2]
-    / "soc_platform"
-    / "config"
-    / "threat_vectors.yaml"
-)
+CATALOG = Path(__file__).resolve().parents[2] / "soc_platform" / "config" / "threat_vectors.yaml"
 
 
 def test_catalog_is_consistent():

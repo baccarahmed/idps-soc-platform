@@ -1,4 +1,5 @@
 """Tests P0.1 - exposition CRUD API BF08 (OpenAPI + endpoints de base)."""
+
 from __future__ import annotations
 
 import pytest
@@ -12,7 +13,9 @@ from soc_platform.config.settings import Settings
 class _FakeStore:
     def __init__(self):
         self.incidents = {}
-        self.alerts = {1: {"alert_id": 1, "rule_id": "r1", "severity": "High", "source_ip": "1.2.3.4"}}
+        self.alerts = {
+            1: {"alert_id": 1, "rule_id": "r1", "severity": "High", "source_ip": "1.2.3.4"}
+        }
         self.events_query = None
         self._id = 0
 
@@ -24,7 +27,14 @@ class _FakeStore:
 
     async def create_incident(self, payload):
         self._id += 1
-        inc = {"incident_id": self._id, "reference": f"SOC-TEST-{self._id}", "status": payload.get("status", "NEW"), "severity": payload.get("severity", "Medium"), "title": payload.get("title", "t"), "description": payload.get("description")}
+        inc = {
+            "incident_id": self._id,
+            "reference": f"SOC-TEST-{self._id}",
+            "status": payload.get("status", "NEW"),
+            "severity": payload.get("severity", "Medium"),
+            "title": payload.get("title", "t"),
+            "description": payload.get("description"),
+        }
         self.incidents[self._id] = inc
         return inc
 
@@ -62,32 +72,96 @@ class _FakeStore:
         return a
 
     # minimal methods used elsewhere
-    async def get_blocked_ips(self, *args, **kwargs): return []
-    async def get_pending_blocks(self, *args, **kwargs): return []
-    async def get_stats_overview(self, *args, **kwargs): return {"total_events":0,"total_incidents":0,"total_alerts":0,"total_blocked":0,"critical_incidents":0,"high_incidents":0}
-    async def get_stats_by_segment(self, *args, **kwargs): return []
-    async def get_stats_alerts_by_severity(self, *args, **kwargs): return []
-    async def get_stats_events_by_type(self, *args, **kwargs): return []
-    async def get_stats_top_source_ips(self, *args, **kwargs): return []
-    async def get_stats_timeline(self, *args, **kwargs): return []
-    async def get_stats_protocols(self, *args, **kwargs): return []
-    async def get_stats_top_dest_ports(self, *args, **kwargs): return []
-    async def get_stats_top_source_ips_events(self, *args, **kwargs): return []
-    async def get_stats_alerts_by_attack_type(self, *args, **kwargs): return []
-    async def get_stats_top_attackers(self, *args, **kwargs): return []
-    async def get_stats_enrichments(self, *args, **kwargs): return []
-    async def get_stats_mttd(self, *args, **kwargs): return {"mttd_minutes": None, "total_alerts": 0, "matched_alerts": 0}
-    async def get_stats_mttr(self, *args, **kwargs): return {"mttr_minutes": None, "total_block_alerts": 0, "blocked_alerts": 0}
-    async def get_stats_false_positive_rate(self, *args, **kwargs): return {"false_positive_rate_percent": 0.0, "total_alerts": 0, "false_positives": 0}
-    async def get_stats_mitre_coverage(self, *args, **kwargs): return {"mitre_coverage_percent": 0.0, "detected_techniques": 0, "reference_techniques": 0}
-    async def get_stats_critical_assets_attacks(self, *args, **kwargs): return []
-    async def get_stats_attacks_timeline(self, *args, **kwargs): return []
-    async def get_stats_top_dest_ips(self, *args, **kwargs): return []
-    async def get_stats_network_flows(self, *args, **kwargs): return []
-    async def get_stats_traffic_direction(self, *args, **kwargs): return {"east_west_percent":0,"north_south_percent":0,"east_west_events":0,"north_south_events":0,"total_events":0}
-    async def get_stats_lateral_movement(self, *args, **kwargs): return []
-    async def get_stats_risk_score(self, *args, **kwargs): return []
-    async def get_asset_by_ip(self, ip): return None
+    async def get_blocked_ips(self, *args, **kwargs):
+        return []
+
+    async def get_pending_blocks(self, *args, **kwargs):
+        return []
+
+    async def get_stats_overview(self, *args, **kwargs):
+        return {
+            "total_events": 0,
+            "total_incidents": 0,
+            "total_alerts": 0,
+            "total_blocked": 0,
+            "critical_incidents": 0,
+            "high_incidents": 0,
+        }
+
+    async def get_stats_by_segment(self, *args, **kwargs):
+        return []
+
+    async def get_stats_alerts_by_severity(self, *args, **kwargs):
+        return []
+
+    async def get_stats_events_by_type(self, *args, **kwargs):
+        return []
+
+    async def get_stats_top_source_ips(self, *args, **kwargs):
+        return []
+
+    async def get_stats_timeline(self, *args, **kwargs):
+        return []
+
+    async def get_stats_protocols(self, *args, **kwargs):
+        return []
+
+    async def get_stats_top_dest_ports(self, *args, **kwargs):
+        return []
+
+    async def get_stats_top_source_ips_events(self, *args, **kwargs):
+        return []
+
+    async def get_stats_alerts_by_attack_type(self, *args, **kwargs):
+        return []
+
+    async def get_stats_top_attackers(self, *args, **kwargs):
+        return []
+
+    async def get_stats_enrichments(self, *args, **kwargs):
+        return []
+
+    async def get_stats_mttd(self, *args, **kwargs):
+        return {"mttd_minutes": None, "total_alerts": 0, "matched_alerts": 0}
+
+    async def get_stats_mttr(self, *args, **kwargs):
+        return {"mttr_minutes": None, "total_block_alerts": 0, "blocked_alerts": 0}
+
+    async def get_stats_false_positive_rate(self, *args, **kwargs):
+        return {"false_positive_rate_percent": 0.0, "total_alerts": 0, "false_positives": 0}
+
+    async def get_stats_mitre_coverage(self, *args, **kwargs):
+        return {"mitre_coverage_percent": 0.0, "detected_techniques": 0, "reference_techniques": 0}
+
+    async def get_stats_critical_assets_attacks(self, *args, **kwargs):
+        return []
+
+    async def get_stats_attacks_timeline(self, *args, **kwargs):
+        return []
+
+    async def get_stats_top_dest_ips(self, *args, **kwargs):
+        return []
+
+    async def get_stats_network_flows(self, *args, **kwargs):
+        return []
+
+    async def get_stats_traffic_direction(self, *args, **kwargs):
+        return {
+            "east_west_percent": 0,
+            "north_south_percent": 0,
+            "east_west_events": 0,
+            "north_south_events": 0,
+            "total_events": 0,
+        }
+
+    async def get_stats_lateral_movement(self, *args, **kwargs):
+        return []
+
+    async def get_stats_risk_score(self, *args, **kwargs):
+        return []
+
+    async def get_asset_by_ip(self, ip):
+        return None
 
     async def get_threat_vectors(self, *args, **kwargs):
         self.vectors_query = kwargs
@@ -139,9 +213,17 @@ class _FakeStore:
 
 
 def _app():
-    settings = Settings(soc_api_key="test-key", agent_1_key="k1", agent_2_key="k2", agent_3_key="k3", auth_disabled=True)
+    settings = Settings(
+        soc_api_key="test-key",
+        agent_1_key="k1",
+        agent_2_key="k2",
+        agent_3_key="k3",
+        auth_disabled=True,
+    )
     store = _FakeStore()
-    app = create_app(settings=settings, queue=InMemoryQueue(), store=store, pipeline=None, syslog_enabled=False)
+    app = create_app(
+        settings=settings, queue=InMemoryQueue(), store=store, pipeline=None, syslog_enabled=False
+    )
     return app, store
 
 
@@ -151,12 +233,19 @@ def test_openapi_exposes_bf08_routes():
         schema = client.get("/openapi.json").json()
     paths = schema["paths"]
     for p, method in [
-        ("/incidents", "get"), ("/incidents", "post"), ("/incidents/{incident_id}", "get"),
-        ("/incidents/{incident_id}", "patch"), ("/incidents/{incident_id}", "delete"),
+        ("/incidents", "get"),
+        ("/incidents", "post"),
+        ("/incidents/{incident_id}", "get"),
+        ("/incidents/{incident_id}", "patch"),
+        ("/incidents/{incident_id}", "delete"),
         ("/incidents/{incident_id}/transition", "post"),
-        ("/alerts/{alert_id}", "get"), ("/alerts/{alert_id}", "patch"),
-        ("/playbooks", "get"), ("/playbooks", "post"), ("/playbooks/{playbook_id}", "get"),
-        ("/playbooks/{playbook_id}", "put"), ("/playbooks/{playbook_id}", "delete"),
+        ("/alerts/{alert_id}", "get"),
+        ("/alerts/{alert_id}", "patch"),
+        ("/playbooks", "get"),
+        ("/playbooks", "post"),
+        ("/playbooks/{playbook_id}", "get"),
+        ("/playbooks/{playbook_id}", "put"),
+        ("/playbooks/{playbook_id}", "delete"),
         ("/playbooks/{playbook_id}/run", "post"),
     ]:
         assert method in paths[p], (p, method)

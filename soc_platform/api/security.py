@@ -96,9 +96,7 @@ def role_for_credential(settings: Settings, credential: str) -> str:
         if getattr(settings, "app_env", "development") == "production":
             return default_role(settings)
         return "admin"
-    matched = [
-        role for role, key in role_keys(settings).items() if _same(credential, key)
-    ]
+    matched = [role for role, key in role_keys(settings).items() if _same(credential, key)]
     if matched:
         # Une cle ne doit pas etre declaree pour plusieurs roles ; en cas de
         # doublon, le role le plus eleve gagne de facon deterministe.

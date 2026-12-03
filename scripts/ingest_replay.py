@@ -66,15 +66,18 @@ class ReplayStats:
     def duration(self) -> float:
         return self.ended_at - self.started_at
 
-    def add_detection(self, src_ip: str, attack_type: str,
-                      severity: str, decision: str, ts: float) -> None:
-        self.detections.append({
-            "timestamp": ts,
-            "src_ip": src_ip,
-            "attack_type": attack_type,
-            "severity": severity,
-            "decision": decision,
-        })
+    def add_detection(
+        self, src_ip: str, attack_type: str, severity: str, decision: str, ts: float
+    ) -> None:
+        self.detections.append(
+            {
+                "timestamp": ts,
+                "src_ip": src_ip,
+                "attack_type": attack_type,
+                "severity": severity,
+                "decision": decision,
+            }
+        )
 
     def summary(self) -> str:
         by_type: dict[str, int] = {}
@@ -95,8 +98,7 @@ def _normalise_attack_type(raw: str) -> str:
     On coupe sur la premiere parenthese et on retire le mot "detecte".
     """
     label = str(raw).split("(")[0]
-    label = (label.replace("détectée", "").replace("détecté", "")
-               .replace("detecte", ""))
+    label = label.replace("détectée", "").replace("détecté", "").replace("detecte", "")
     return " ".join(label.split()).strip()
 
 
@@ -119,8 +121,7 @@ def iter_packets(pcap_path: str):
         yield from reader
 
 
-def replay(pcap_path: str, speed: float = 0.0, limit: int = 0,
-           on_packet=None) -> ReplayStats:
+def replay(pcap_path: str, speed: float = 0.0, limit: int = 0, on_packet=None) -> ReplayStats:
     """Rejoue un pcap en appelant on_packet pour chaque paquet.
 
     :param speed: multiplicateur de vitesse. 0 = aussi vite que possible
@@ -169,8 +170,7 @@ def load_ground_truth(path: str) -> dict[str, Any] | None:
     return json.loads(p.read_text(encoding="utf-8"))
 
 
-def score_against_ground_truth(stats: ReplayStats,
-                               truth: dict[str, Any]) -> dict[str, Any]:
+def score_against_ground_truth(stats: ReplayStats, truth: dict[str, Any]) -> dict[str, Any]:
     """Compare les detections au ground truth.
 
     Deux mesures, et surtout une verification du taux de faux positifs :
@@ -197,9 +197,7 @@ def score_against_ground_truth(stats: ReplayStats,
                 break
 
     # Faux positifs : alertes sur une IP qui ne doit jamais etre alertee.
-    false_positives = [
-        d for d in stats.detections if d["src_ip"] in benign_ips
-    ]
+    false_positives = [d for d in stats.detections if d["src_ip"] in benign_ips]
 
     recall = {}
     for label, exp in expected.items():
@@ -224,26 +222,39 @@ def score_against_ground_truth(stats: ReplayStats,
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Rejoue un pcap dans le moteur de detection."
-    )
+    parser = argparse.ArgumentParser(description="Rejoue un pcap dans le moteur de detection.")
     parser.add_argument("--pcap", default="data/pcap/demo_traffic.pcap")
-    parser.add_argument("--speed", type=float, default=0.0,
-                        help="0 = vitesse maximale, 1.0 = temps reel")
-    parser.add_argument("--limit", type=int, default=0,
-                        help="Nombre max de paquets (0 = tout)")
-    parser.add_argument("--agent-id", default="agent-local",
-                        help="Identite de l'agent, portee dans les evenements")
-    parser.add_argument("--segment", default="default",
-                        help="Segment reseau de l'agent (metadata, non utilise par la detection)")
-    parser.add_argument("--soc-url", default="",
-                        help="URL de l'API SOC (ex http://soc-api:8001) pour remonter les detections")
-    parser.add_argument("--wait-pcap", type=int, default=0,
-                        help="Attendre en secondes que le fichier pcap existe avant de commencer")
-    parser.add_argument("--truth", default="data/pcap/ground_truth.json",
-                        help="Fichier de reference pour le scoring")
-    parser.add_argument("--no-detection", action="store_true",
-                        help="Ne lance que la lecture et l'extraction")
+    parser.add_argument(
+        "--speed", type=float, default=0.0, help="0 = vitesse maximale, 1.0 = temps reel"
+    )
+    parser.add_argument("--limit", type=int, default=0, help="Nombre max de paquets (0 = tout)")
+    parser.add_argument(
+        "--agent-id", default="agent-local", help="Identite de l'agent, portee dans les evenements"
+    )
+    parser.add_argument(
+        "--segment",
+        default="default",
+        help="Segment reseau de l'agent (metadata, non utilise par la detection)",
+    )
+    parser.add_argument(
+        "--soc-url",
+        default="",
+        help="URL de l'API SOC (ex http://soc-api:8001) pour remonter les detections",
+    )
+    parser.add_argument(
+        "--wait-pcap",
+        type=int,
+        default=0,
+        help="Attendre en secondes que le fichier pcap existe avant de commencer",
+    )
+    parser.add_argument(
+        "--truth",
+        default="data/pcap/ground_truth.json",
+        help="Fichier de reference pour le scoring",
+    )
+    parser.add_argument(
+        "--no-detection", action="store_true", help="Ne lance que la lecture et l'extraction"
+    )
     args = parser.parse_args()
 
     # Attendre que le pcap soit disponible (utile quand le conteneur demarre
@@ -342,7 +353,11 @@ def main() -> None:
                 "src_port": data.get("src_port"),
                 "dst_port": data.get("dst_port"),
                 "protocol": data.get("protocol"),
-                "rule_id": str(attack_type).split(" ")[0].lower().replace(" ", "_") if attack_type else None,
+                "rule_id": (
+                    str(attack_type).split(" ")[0].lower().replace(" ", "_")
+                    if attack_type
+                    else None
+                ),
                 "message": str(attack_type),
                 "ml_score": None,
                 "mitre_technique": data.get("_mitre_technique"),
@@ -351,7 +366,10 @@ def main() -> None:
                 "http_user_agent": data.get("http_user_agent"),
             }
             stats_ref[0].add_detection(
-                data["src_ip"], str(attack_type), severity, decision,
+                data["src_ip"],
+                str(attack_type),
+                severity,
+                decision,
                 data["timestamp"],
             )
             # Remontee best-effort vers le SOC.
@@ -368,8 +386,7 @@ def main() -> None:
         print(f"  limite  : {args.limit} paquets")
     print("-" * 62)
 
-    result = replay(args.pcap, speed=args.speed, limit=args.limit,
-                    on_packet=on_packet)
+    result = replay(args.pcap, speed=args.speed, limit=args.limit, on_packet=on_packet)
     # on_packet écrit dans stats_ref[0] ; on fusionne les compteurs de flux.
     result.detections = stats_ref[0].detections
 
@@ -392,8 +409,7 @@ def main() -> None:
             base = _normalise_attack_type(d["attack_type"])
             grouped.setdefault(base, []).append(d)
 
-        for atype, items in sorted(grouped.items(),
-                                   key=lambda kv: -len(kv[1])):
+        for atype, items in sorted(grouped.items(), key=lambda kv: -len(kv[1])):
             sev = max(items, key=lambda i: _severity_rank(i["severity"]))["severity"]
             ips = ", ".join(sorted({i["src_ip"] for i in items}))
             print(f"{atype:<28}{len(items):>5}  {sev:<9}{ips}")
@@ -403,8 +419,7 @@ def main() -> None:
         score = score_against_ground_truth(result, truth)
         print("-" * 62)
         print("SCORING vs GROUND TRUTH")
-        print(f"  attaques detectees : {score['attacks_detected']}"
-              f"/{score['attacks_expected']}")
+        print(f"  attaques detectees : {score['attacks_detected']}" f"/{score['attacks_expected']}")
         for label, ok in score["recall"].items():
             print(f"    {'OK ' if ok else 'MANQUE'} {label}")
         print(f"  faux positifs       : {score['false_positives']}")

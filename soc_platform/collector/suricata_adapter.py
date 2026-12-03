@@ -18,7 +18,6 @@ import os
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -86,7 +85,11 @@ def map_eve_alert(event: dict) -> dict | None:
         "flow_id": flow_int,
     }
     # Nettoyage des None pour allegement (le schema ignore les extras).
-    return {k: v for k, v in out.items() if v is not None or k in ("agent_id", "timestamp", "event_type", "severity")}
+    return {
+        k: v
+        for k, v in out.items()
+        if v is not None or k in ("agent_id", "timestamp", "event_type", "severity")
+    }
 
 
 class InMemoryDeduplicator:
@@ -120,7 +123,7 @@ class EveTailer:
 
     def _load_checkpoint(self) -> tuple[int | None, int]:
         try:
-            with open(self.checkpoint, "r", encoding="utf-8") as f:
+            with open(self.checkpoint, encoding="utf-8") as f:
                 data = json.load(f)
             return data.get("inode"), int(data.get("offset", 0))
         except (OSError, ValueError, TypeError):
@@ -147,7 +150,7 @@ class EveTailer:
             # Rotation du fichier : on recommence du debut.
             offset = 0
         try:
-            with open(self.path, "r", encoding="utf-8") as f:
+            with open(self.path, encoding="utf-8") as f:
                 f.seek(offset)
                 data = f.read()
         except OSError:
@@ -234,7 +237,7 @@ class SuricataForwarder:
                     return 0
             except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as exc:
                 logger.warning("envoi Suricata echoue (tentative %d): %s", attempt + 1, exc)
-                time.sleep(2 ** attempt)
+                time.sleep(2**attempt)
         return 0
 
 

@@ -1,4 +1,5 @@
 """Tests P0.4/P0.5 - enrichissement TI (cache/rate-limit/MISP/ClamAV) et effecteurs SOAR."""
+
 from __future__ import annotations
 
 import asyncio
@@ -40,11 +41,31 @@ def _settings(**kw):
 
 def _alert():
     now = datetime.now(UTC)
-    return FiredAlert("r1","R1","High","r1","1.2.3.4","10.0.0.1",22,"tcp",1,now,now,"msg",["T1110"],AttackPhase.EXPLOITATION,"pb","monitor","agent-1")
+    return FiredAlert(
+        "r1",
+        "R1",
+        "High",
+        "r1",
+        "1.2.3.4",
+        "10.0.0.1",
+        22,
+        "tcp",
+        1,
+        now,
+        now,
+        "msg",
+        ["T1110"],
+        AttackPhase.EXPLOITATION,
+        "pb",
+        "monitor",
+        "agent-1",
+    )
 
 
 def test_vt_cache_hit_avoids_second_call():
-    s = _settings(virustotal_api_key="vt", ti_cache_ttl_seconds=3600, virustotal_rate_limit_per_min=10)
+    s = _settings(
+        virustotal_api_key="vt", ti_cache_ttl_seconds=3600, virustotal_rate_limit_per_min=10
+    )
     calls = {"n": 0}
 
     async def _run():
@@ -52,7 +73,17 @@ def test_vt_cache_hit_avoids_second_call():
 
         async def fake_get(url, headers=None, params=None):
             calls["n"] += 1
-            return _Resp(200, {"data": {"attributes": {"last_analysis_stats": {"malicious": 1, "suspicious": 0}, "reputation": 0}}})
+            return _Resp(
+                200,
+                {
+                    "data": {
+                        "attributes": {
+                            "last_analysis_stats": {"malicious": 1, "suspicious": 0},
+                            "reputation": 0,
+                        }
+                    }
+                },
+            )
 
         c._client.get = fake_get  # type: ignore[assignment]
         r1 = await c.check_ip("1.2.3.4")
@@ -111,12 +142,17 @@ def test_webhook_effector_mocked(monkeypatch):
     from soc_platform.scripts.run_api import _webhook_effector
 
     class _Client:
-        async def __aenter__(self): return self
-        async def __aexit__(self, *a): return False
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
         async def request(self, method, url, json=None, headers=None):
             return _Resp(200, {"ok": True})
 
     import httpx
+
     monkeypatch.setattr(httpx, "AsyncClient", lambda timeout=10.0: _Client())
     # F-18 : un hote FQDN doit etre explicitement autorise. On declare ici
     # uniquement l'hote fictif du test, sans modifier les regles de production.

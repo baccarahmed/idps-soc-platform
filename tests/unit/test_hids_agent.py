@@ -15,8 +15,8 @@ from scripts.hids_agent import (
     scan_tree,
 )
 
-
 # --- auth.log ---------------------------------------------------------------
+
 
 def test_parse_ssh_failed_password():
     event = parse_auth_line(
@@ -75,10 +75,13 @@ def test_parse_sudoers_modification():
 
 
 def test_parse_auth_benign_returns_none():
-    assert parse_auth_line("Dec  1 10:00:00 web-01 systemd[1]: Started cron.", host="web-01") is None
+    assert (
+        parse_auth_line("Dec  1 10:00:00 web-01 systemd[1]: Started cron.", host="web-01") is None
+    )
 
 
 # --- Apache -----------------------------------------------------------------
+
 
 def test_parse_apache_error_line():
     event = parse_apache_line(
@@ -97,6 +100,7 @@ def test_parse_apache_garbage_returns_none():
 
 
 # --- FIM --------------------------------------------------------------------
+
 
 def test_scan_and_diff_detects_created_modified_deleted(tmp_path):
     root = tmp_path / "www"

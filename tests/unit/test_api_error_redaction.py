@@ -51,9 +51,7 @@ def test_exception_detail_is_logged_but_not_returned(caplog) -> None:
         store=_FailingStore(),
         syslog_enabled=False,
     )
-    with TestClient(app) as client, caplog.at_level(
-        logging.WARNING, logger="soc.api.server"
-    ):
+    with TestClient(app) as client, caplog.at_level(logging.WARNING, logger="soc.api.server"):
         response = client.post(
             "/incidents",
             json={"title": "incident test"},

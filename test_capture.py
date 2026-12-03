@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 test_capture.py
 Diagnostic pour identifier quelle interface Scapy peut capturer sous Windows.
@@ -21,9 +20,8 @@ from __future__ import annotations
 
 import argparse
 import sys
-import time
 
-from scapy.all import conf, get_if_addr, get_if_list, sniff
+from scapy.all import get_if_addr, get_if_list, sniff
 
 
 def _try_interface(iface: str, duration: float = 3.0) -> tuple[int, str | None]:

@@ -14,13 +14,12 @@ from __future__ import annotations
 
 import uuid
 from contextvars import ContextVar, Token
-from typing import Optional
 
 # Nom de l'en-tête HTTP transportant le trace_id entre les composants.
 TRACE_ID_HEADER: str = "X-Trace-ID"
 
 # Contexte d'exécution du trace_id courant (un par tâche asyncio).
-_trace_id: ContextVar[Optional[str]] = ContextVar("trace_id", default=None)
+_trace_id: ContextVar[str | None] = ContextVar("trace_id", default=None)
 
 
 def generate_trace_id() -> str:
@@ -28,7 +27,7 @@ def generate_trace_id() -> str:
     return uuid.uuid4().hex
 
 
-def get_trace_id() -> Optional[str]:
+def get_trace_id() -> str | None:
     """Retourne le trace_id du contexte courant, ou None s'il n'est pas défini."""
     return _trace_id.get()
 

@@ -25,8 +25,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any, Callable, Optional
+from typing import Any
 
 from soc_platform.correlation.engine import FiredAlert
 from soc_platform.db.models import AttackPhase
@@ -56,9 +57,9 @@ class HealthMonitor:
         check_fn: Callable[[], Any],
         interval_seconds: float = 30.0,
         max_failures: int = 3,
-        incident_sink: Optional[Callable[[FiredAlert], Any]] = None,
-        worker_check_fn: Optional[Callable[[], Any]] = None,
-        soar_sink: Optional[Callable[[FiredAlert], Any]] = None,
+        incident_sink: Callable[[FiredAlert], Any] | None = None,
+        worker_check_fn: Callable[[], Any] | None = None,
+        soar_sink: Callable[[FiredAlert], Any] | None = None,
     ) -> None:
         self._check_fn = check_fn
         self._worker_check_fn = worker_check_fn
@@ -68,7 +69,7 @@ class HealthMonitor:
         self._soar_sink = soar_sink
         self._failures = 0
         self._incident_raised: bool = False  # Un incident créé jusqu'au retour à la normale
-        self._task: Optional[asyncio.Task] = None
+        self._task: asyncio.Task | None = None
 
     async def start(self) -> None:
         """Démarre la boucle de surveillance (à appeler dans le lifespan)."""
@@ -166,9 +167,7 @@ class HealthMonitor:
                 self._failures,
             )
         except Exception as exc:  # noqa: BLE001
-            logger.exception(
-                "Impossible de créer l'incident interne de santé : %s", exc
-            )
+            logger.exception("Impossible de créer l'incident interne de santé : %s", exc)
 
         # Notification SOAR (webhook/email) pour alerter les analystes.
         try:

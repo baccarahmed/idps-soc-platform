@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 test_direct_alerts.py
 Envoie des alertes directement à l'API SOC (POST /events/idps) sans passer
@@ -23,11 +22,9 @@ import argparse
 import json
 import os
 import sys
-import time
 from datetime import UTC, datetime
-from urllib.error import URLError, HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-
 
 DEFAULT_URL = os.environ.get("SOC_API_URL", "http://localhost:8001")
 DEFAULT_KEY = os.environ.get("SOC_API_KEY", "")

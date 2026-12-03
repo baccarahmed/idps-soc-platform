@@ -99,22 +99,16 @@ class BlockManager:
             # Recuperer le blocked_id pour pouvoir mettre a jour le statut
             # apres approbation humaine (optionnel selon le store).
             if alert.source_ip:
-                get_blocked_by_ip = getattr(
-                    self._store, "get_blocked_by_ip", None
-                )
+                get_blocked_by_ip = getattr(self._store, "get_blocked_by_ip", None)
                 if get_blocked_by_ip:
-                    existing = await get_blocked_by_ip(
-                        target_agent_id, alert.source_ip
-                    )
+                    existing = await get_blocked_by_ip(target_agent_id, alert.source_ip)
                     if existing:
                         blocked_id = existing["blocked_id"]
         agent_response: dict[str, Any] = {}
         client = self._client_for(alert)
         if human_approved:
             if client is not None and alert.source_ip:
-                agent_response = await client.block(
-                    alert.source_ip, ttl_seconds, row["reason"]
-                )
+                agent_response = await client.block(alert.source_ip, ttl_seconds, row["reason"])
             # Passer le statut en approved des que l'agent confirme.
             if self._store is not None and blocked_id is not None:
                 await self._store.update_block_status(blocked_id, "approved")

@@ -13,9 +13,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 
-import pytest
-
-from soc_platform.config.models import Rule, RuleMatch, Severity
+from soc_platform.config.models import Rule, RuleMatch
 from soc_platform.correlation.engine import CorrelationEngine, _build_alert
 from soc_platform.correlation.state import (
     MemoryStateBackend,
@@ -41,9 +39,7 @@ class _FakeRedis:
     async def zremrangebyscore(self, key: str, min_score: float, max_score: float) -> int:
         zset = self._zsets.get(key, {})
         before = len(zset)
-        self._zsets[key] = {
-            m: s for m, s in zset.items() if not (min_score <= s <= max_score)
-        }
+        self._zsets[key] = {m: s for m, s in zset.items() if not (min_score <= s <= max_score)}
         return before - len(self._zsets[key])
 
     async def zrange(self, key: str, start: int, stop: int, withscores: bool = False):
@@ -126,9 +122,7 @@ def test_memory_backend_frequency_window_and_clear():
     backend = MemoryStateBackend()
     now = datetime(2032, 1, 1, 0, 0, tzinfo=UTC)
 
-    bucket = asyncio.run(
-        backend.frequency_add_and_trim("r1", "g1", now, {"ip": "a"}, 60)
-    )
+    bucket = asyncio.run(backend.frequency_add_and_trim("r1", "g1", now, {"ip": "a"}, 60))
     assert len(bucket) == 1
     bucket = asyncio.run(
         backend.frequency_add_and_trim("r1", "g1", now + timedelta(seconds=10), {"ip": "b"}, 60)
@@ -142,9 +136,7 @@ def test_memory_backend_frequency_window_and_clear():
     assert len(bucket) == 2  # +10s et +70s conservés
 
     asyncio.run(backend.frequency_clear("r1", "g1"))
-    bucket = asyncio.run(
-        backend.frequency_add_and_trim("r1", "g1", now, {"ip": "d"}, 60)
-    )
+    bucket = asyncio.run(backend.frequency_add_and_trim("r1", "g1", now, {"ip": "d"}, 60))
     assert len(bucket) == 1
 
 
@@ -156,9 +148,7 @@ def test_redis_backend_frequency_add_trim_and_clear():
     backend = RedisStateBackend(client, key_prefix="test:corr:")
     now = datetime(2032, 1, 1, 0, 0, tzinfo=UTC)
 
-    asyncio.run(
-        backend.frequency_add_and_trim("r1", "g1", now, {"ip": "a"}, 60)
-    )
+    asyncio.run(backend.frequency_add_and_trim("r1", "g1", now, {"ip": "a"}, 60))
     asyncio.run(
         backend.frequency_add_and_trim("r1", "g1", now + timedelta(seconds=10), {"ip": "b"}, 60)
     )
@@ -173,9 +163,7 @@ def test_redis_backend_frequency_add_trim_and_clear():
     assert {ev["ip"] for _ts, ev in bucket} == {"c", "d"}
 
     asyncio.run(backend.frequency_clear("r1", "g1"))
-    bucket = asyncio.run(
-        backend.frequency_add_and_trim("r1", "g1", now, {"ip": "e"}, 60)
-    )
+    bucket = asyncio.run(backend.frequency_add_and_trim("r1", "g1", now, {"ip": "e"}, 60))
     assert len(bucket) == 1
 
 

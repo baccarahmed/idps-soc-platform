@@ -21,7 +21,6 @@ import pytest
 
 from agent.ml_model import MLModel
 
-
 # ------------------------------------------------------------------ fixture d'isolation
 
 
@@ -61,26 +60,30 @@ def _write_beaconing_csv(path: Path, n_normal: int, n_beacon: int) -> None:
     rows: list[list[object]] = []
 
     for _ in range(n_normal):
-        rows.append([
-            round(rng.uniform(10, 300), 2),
-            round(rng.uniform(5, 100), 2),
-            round(rng.uniform(0.5, 2.0), 2),
-            rng.randint(5, 50),
-            rng.randint(1, 5),
-            rng.randint(1, 3),
-            0,
-        ])
+        rows.append(
+            [
+                round(rng.uniform(10, 300), 2),
+                round(rng.uniform(5, 100), 2),
+                round(rng.uniform(0.5, 2.0), 2),
+                rng.randint(5, 50),
+                rng.randint(1, 5),
+                rng.randint(1, 3),
+                0,
+            ]
+        )
 
     for _ in range(n_beacon):
-        rows.append([
-            round(rng.uniform(30, 60), 2),
-            round(rng.uniform(0.1, 2.0), 2),
-            round(rng.uniform(0.0, 0.3), 2),
-            rng.randint(10, 100),
-            1,
-            1,
-            1,
-        ])
+        rows.append(
+            [
+                round(rng.uniform(30, 60), 2),
+                round(rng.uniform(0.1, 2.0), 2),
+                round(rng.uniform(0.0, 0.3), 2),
+                rng.randint(10, 100),
+                1,
+                1,
+                1,
+            ]
+        )
 
     rng.shuffle(rows)
     with path.open("w", newline="", encoding="utf-8") as f:

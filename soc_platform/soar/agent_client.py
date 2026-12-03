@@ -42,9 +42,7 @@ class HttpAgentBlockClient:
 
     async def _request(self, method: str, path: str, **kwargs) -> dict:
         own = self._client is None
-        client = self._client or httpx.AsyncClient(
-            timeout=self._timeout, verify=self._verify
-        )
+        client = self._client or httpx.AsyncClient(timeout=self._timeout, verify=self._verify)
         try:
             response = await client.request(
                 method, f"{self._base_url}{path}", headers=self._headers(), **kwargs
@@ -93,8 +91,6 @@ def resolve_agent_clients(settings: Settings) -> dict[str, HttpAgentBlockClient]
         )
 
     return {
-        agent_id: HttpAgentBlockClient(
-            url, settings.agent_block_key, verify=verify
-        )
+        agent_id: HttpAgentBlockClient(url, settings.agent_block_key, verify=verify)
         for agent_id, url in settings.agent_block_map.items()
     }
